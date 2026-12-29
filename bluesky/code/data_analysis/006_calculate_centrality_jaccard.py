@@ -18,7 +18,7 @@ Output:
         - "jaccard_sim": jaccard_similarity between the PDI and naive network
             top-k users for the metric specified in the ro
 
-Authors: 
+Authors:
 - Matthew DeVerna
 """
 
@@ -29,14 +29,16 @@ import pandas as pd
 
 from midterm.utils import collect_files_recursively
 
+from pkg.paths import BLUESKY_NETWORKS_STATS_DIR
 
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/bluesky/networks_stats"
+
+OUTPUT_DIR = str(BLUESKY_NETWORKS_STATS_DIR)
 CENTRALITIES_DIR = os.path.join(OUTPUT_DIR, "centralities/")
 NAIVE_NET_FILE = os.path.join(CENTRALITIES_DIR, "naive_network_centralities.parquet")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 MATCHING_STR = "network_v*.parquet"
 
-K_VALUES = np.array([1, 5, 10, 15, 20, 25])
+K_VALUES = np.array([1, 2, 3, 4, 5, 10, 15, 20, 25, 50, 75, 100])
 METRIC_COLUMNS = ["degree", "strength", "kcore", "eigenval"]
 
 
@@ -74,21 +76,29 @@ def extract_params(file_path):
 
 def select_top_k(df, col_name, k):
     """
-    Given a dataframe, select the top k nodes based on a specified column.
+    Select the top k percent of rows from a DataFrame based on a specified column.
 
     Parameters
     ----------
-    - df (pandas.DataFrame: the data to select from
-    - col_name (str): the column on which to base percentile calculations
-    - k (np.array): the k value on which to select
+    df : pandas.DataFrame
+        The data to select from.
+    col_name : str
+        The column on which to base the selection.
+    k : float
+        The percentage (between 0 and 100) of top rows to select.
 
     Returns
-    ----------
-    selected_rows (dict): dataframe where the columns are ['user_id', `col_name`]
-        and rows are the selected nodes based on the associated k_value
+    -------
+    pandas.DataFrame
+        A dataframe with columns ['user_id', col_name] containing the top k% rows.
     """
-    threshold = np.percentile(df[col_name], 100 - k)
-    return df[df[col_name] >= threshold][["user_id", col_name]].reset_index(drop=True)
+    # Calculate exact number of rows to return (at least 1)
+    num_rows = max(1, int(round(len(df) * k / 100.0)))
+
+    # Sort and select top k% rows
+    top_k_df = df.sort_values(by=col_name, ascending=False).head(num_rows)
+
+    return top_k_df[["user_id", col_name]].reset_index(drop=True)
 
 
 def calc_jaccard_similarity(set1, set2):
@@ -132,6 +142,9 @@ if __name__ == "__main__":
                 pdi_set = set(select_top_k(pdi_centralities, metric, k)["user_id"])
                 jaccard_similarity = calc_jaccard_similarity(naive_set, pdi_set)
 
+                naive_set_size = len(naive_set)
+                pdi_set_size = len(pdi_set)
+                set_size_diff = abs(naive_set_size - pdi_set_size)
                 jaccard_records.append(
                     {
                         "net_version": pdi_params["ver_num"],
@@ -140,7 +153,9 @@ if __name__ == "__main__":
                         "metric": metric,
                         "k": k,
                         "jaccard_sim": jaccard_similarity,
-                        "bigger_set_size": max(len(naive_set), len(pdi_set)),
+                        "naive_set_size": naive_set_size,
+                        "recon_set_size": pdi_set_size,
+                        "set_size_diff": set_size_diff,
                     }
                 )
 

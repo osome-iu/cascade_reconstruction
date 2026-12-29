@@ -19,8 +19,10 @@ import pandas as pd
 
 from datetime import datetime, timedelta
 
-DATA_DIR = "/data_volume/cascade_reconstruction/bluesky/clean_firehose_data"
-OUPUT_DIR = "/data_volume/cascade_reconstruction/bluesky/sampled_cascades"
+from pkg.paths import NON_PUBLIC_DATA_ROOT
+
+DATA_DIR = str(NON_PUBLIC_DATA_ROOT / "bluesky" / "clean_firehose_data")
+OUPUT_DIR = str(NON_PUBLIC_DATA_ROOT / "bluesky" / "sampled_cascades")
 os.makedirs(OUPUT_DIR, exist_ok=True)
 
 NUM_POSTS = 5_000
@@ -45,7 +47,6 @@ def sample_posts(input_dir, output_dir, num_posts, random_state=42):
         f"Sampling {num_posts} posts from " f"{input_dir} and saving to {output_dir}..."
     )
 
-    # Select the first week to sample from
     files = [os.path.join(input_dir, file) for file in sorted(os.listdir(input_dir))]
     files = files[:14]
 
@@ -69,7 +70,6 @@ def sample_posts(input_dir, output_dir, num_posts, random_state=42):
     # with respect to timezone, milliseconds, etc. — to solve I simply cut them off.
     all_dfs["clean_dt"] = pd.to_datetime(all_dfs["createdAt"].str[:19])
 
-    # Still some
     start = datetime.strptime("2024-03-01", "%Y-%m-%d")
     end = datetime.strptime("2024-03-15", "%Y-%m-%d")
 
@@ -89,19 +89,18 @@ def sample_posts(input_dir, output_dir, num_posts, random_state=42):
     # Post URIs with at least one repost (value_counts() by default gets rid of None values)
     post_uris_w_repost = all_dfs.subject_uri.value_counts().index.to_list()
 
-    # Find posts from the first seven days based on these URIs
-    first_week_posts = posts[
+    candidate_posts = posts[
         (posts["clean_dt"] < start + timedelta(days=8))
         & (posts["uri"].isin(post_uris_w_repost))
     ].reset_index(drop=True)
 
     # Create a set of their URIs
-    first_week_uris = set(first_week_posts["uri"])
-    print(f"Sample 5,000 cascades from {len(first_week_uris):,} original posts.")
+    candidate_uris = set(candidate_posts["uri"])
+    print(f"Sample 5,000 cascades from {len(candidate_uris):,} original posts.")
 
     # Sample 5000 posts
     random.seed(3)
-    sampled_uris = random.sample(list(first_week_uris), k=NUM_POSTS)
+    sampled_uris = random.sample(list(candidate_uris), k=NUM_POSTS)
 
     # Select sampled posts and reposts
     sampled_posts = posts[posts["uri"].isin(sampled_uris)].reset_index(drop=True)

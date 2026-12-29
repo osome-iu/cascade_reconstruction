@@ -33,9 +33,11 @@ from igraph import Graph
 
 from midterm.utils import collect_files_recursively
 
+from pkg.paths import MIDTERM_NETWORKS_DIR, MIDTERM_NETWORKS_STATS_DIR
 
-NETWORKS_DIR = "/data_volume/cascade_reconstruction/midterm_networks"
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/networks_stats/centralities"
+
+NETWORKS_DIR = str(MIDTERM_NETWORKS_DIR)
+OUTPUT_DIR = str(MIDTERM_NETWORKS_STATS_DIR / "centralities")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 MATCHING_STR = "*.gmlz"
 
@@ -102,9 +104,8 @@ if __name__ == "__main__":
         # k-core
         coreness = graph.coreness(mode="out")
 
-        # NOTE:
-        #       I comment this out because it takes forever.
-        #       Can include later, if we want.
+        # NOTE: Betweenness is omitted because it is computationally prohibitive on these
+        # networks.
         # Betweenness
         # distances = [1 / w for w in weights]
         # betweenness = graph.betweenness(weights=distances)

@@ -3,7 +3,7 @@ Purpose:
     Generate bibliographic statistics from OpenAlex clean records.
 
 Inputs:
-    - ../info_diff_review/data/open_alex_clean_records.parquet: Parquet file containing bibliographic records.
+    - data/open_alex/open_alex_clean_records.parquet: Parquet file containing bibliographic records.
 
 Outputs:
     - statistics/bibliographic_stats.txt: Text file with bibliographic statistics.
@@ -21,13 +21,15 @@ OUTPUT_FN = "bibliographic_stats.txt"
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-df = pd.read_parquet("../info_diff_review/data/open_alex_clean_records.parquet")
+from pkg.paths import OPEN_ALEX_DIR
+
+df = pd.read_parquet(str(OPEN_ALEX_DIR / "open_alex_clean_records.parquet"))
 
 # Convert the publication date to a datetime object
 df["pub_date"] = pd.to_datetime(df["pub_date"])
 df = df.sort_values("pub_date")
 
-# Things we don't want!
+# Exclusion criteria
 is_pre_2006 = df.pub_year < 2006
 is_preprint = df.pub_version == "submittedVersion"
 is_not_article = df.pub_type != "article"

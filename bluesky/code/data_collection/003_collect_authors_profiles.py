@@ -20,7 +20,9 @@ import pandas as pd
 
 from atproto import Client
 
-BSKY_DATA_DIR = "/data_volume/cascade_reconstruction/bluesky"
+from pkg.paths import NON_PUBLIC_DATA_ROOT
+
+BSKY_DATA_DIR = str(NON_PUBLIC_DATA_ROOT / "bluesky")
 CASCADES_FILE = "sampled_cascades/sampled_cascades.parquet"
 OUTPUT_DIR = "author_profiles"
 
@@ -42,7 +44,6 @@ if __name__ == "__main__":
     authors = set(cascades_data["author"])
 
     bsky_password = os.environ.get("BSKY_PASSWORD")
-    print(bsky_password)
     client = Client()
     client.login("matthewdeverna.com", bsky_password)
 

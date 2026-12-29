@@ -18,15 +18,14 @@ import pandas as pd
 from collections import Counter
 from igraph import Graph
 
+from pkg.bluesky_utils import load_study_uris
+from pkg.paths import BLUESKY_NETWORKS_DIR, BLUESKY_SAMPLED_CASCADES_DIR
+
 
 # Constants
 NUM_NET_VERSIONS = 100
-SAMPLED_CASCADES_FILE = "../../data/sampled_cascades/sampled_cascades.parquet"
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/bluesky_networks"
-CASCADES_DIR = "/data_volume/cascade_reconstruction/pdi_bluesky/gamma_0_75/alpha_1_1"
-URIS_FILE = (
-    "/data_volume/cascade_reconstruction/bluesky/sampled_cascades/final_uris_list.txt"
-)
+DATA_DIR = BLUESKY_SAMPLED_CASCADES_DIR
+OUTPUT_DIR = BLUESKY_NETWORKS_DIR
 
 
 def generate_naive_network(df, uris_list):
@@ -94,15 +93,15 @@ def generate_naive_network(df, uris_list):
 
 if __name__ == "__main__":
 
-    print("Collecting the good URIs we used...")
-    with open(URIS_FILE, "r") as f:
-        uris_list = [l.rstrip() for l in f]
-
     print("Loading sampled cascade data...")
-    df = pd.read_parquet(SAMPLED_CASCADES_FILE)
+    data = pd.read_parquet(os.path.join(DATA_DIR, "sampled_cascades.parquet"))
+
+    print("Collecting correct URIs...")
+    # The cascade manifest is the authoritative record of the study's cascade set
+    uris_list = load_study_uris()
 
     print("Generating the network...")
-    global_net = generate_naive_network(df, uris_list)
+    global_net = generate_naive_network(data, uris_list)
 
     print("Saving the network...")
     os.makedirs(OUTPUT_DIR, exist_ok=True)

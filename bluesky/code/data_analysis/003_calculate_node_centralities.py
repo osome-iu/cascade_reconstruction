@@ -33,9 +33,11 @@ from igraph import Graph
 
 from midterm.utils import collect_files_recursively
 
+from pkg.paths import BLUESKY_NETWORKS_DIR, BLUESKY_NETWORKS_STATS_DIR
 
-NETWORKS_DIR = "/data_volume/cascade_reconstruction/bluesky_networks"
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/bluesky/networks_stats/centralities"
+
+NETWORKS_DIR = str(BLUESKY_NETWORKS_DIR)
+OUTPUT_DIR = str(BLUESKY_NETWORKS_STATS_DIR / "centralities")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 MATCHING_STR = "*.gmlz"
 

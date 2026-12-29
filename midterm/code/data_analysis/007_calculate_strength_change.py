@@ -17,19 +17,15 @@ Outputs:
             - 'strength_reconstruct': the strength value after reconstruction
             - 'strength_naive': the strength value in the naive network
             - 'strength_diff_recon_minus_naive': the difference between the two strength
-                values (for this user_id/node), subtracting the naive value from the reconstruction.
-                We do it this way because the resulting sign/direction of the difference
-                value is more intuitive. For example, if it is positive it means the node's
-                strength value increased.
+                values (for this user_id/node), subtracting the naive value from the
+                reconstruction, so a positive value means the node's strength increased.
     2. .parquet files in output dir specified by constants (see below)
         - Rows respresent nodes and Columns are:
             - 'user_id': the user ID of the node (duplicated across the above parameters)
             - 'strength_naive': the strength value in the naive network
             - 'mean_recon_minus_naive_diff': the mean difference between the two strength
-                values (for this user_id/node), subtracting the naive value from the reconstruction.
-                We do it this way because the resulting sign/direction of the difference
-                value is more intuitive. For example, if it is positive it means the node's
-                strength value increased.
+                values (for this user_id/node), subtracting the naive value from the
+                reconstruction, so a positive value means the node's strength increased.
 
 Authors:
     Matthew DeVerna
@@ -41,9 +37,11 @@ import pandas as pd
 
 from midterm.utils import collect_files_recursively
 
+from pkg.paths import MIDTERM_NETWORKS_STATS_DIR
+
 NAIVE_NET_FNAME = "naive_network_centralities.parquet"
-CENTRALITIES_DIR = "/data_volume/cascade_reconstruction/networks_stats/centralities"
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/networks_stats/strength_differences"
+CENTRALITIES_DIR = str(MIDTERM_NETWORKS_STATS_DIR / "centralities")
+OUTPUT_DIR = str(MIDTERM_NETWORKS_STATS_DIR / "strength_differences")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 GAMMAS = [0.25, 0.5, 0.75]

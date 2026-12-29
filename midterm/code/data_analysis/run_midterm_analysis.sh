@@ -3,11 +3,17 @@
 # Purpose:
 #   Run the midterm analysis pipeline. See individual scripts for details.
 #
+# Approximate runtimes (16-core machine):
+#   001 (reconstruction): ~2 days (parallel; resumable). 002-008: hours in total.
+#   010 (community detection): ~4 days on ONE core, and it writes its results only at
+#   the very end — an interrupted run must start over, so let it run to completion.
+#
 # Inputs:
 #   None
 #
 # Output:
-#   See the individual scripts for details on their output.
+#   See the individual scripts for details on their output. Everything is written beneath
+#   data/midterm/.
 #
 # How to call:
 #   ```
@@ -32,4 +38,6 @@ python 008_calculate_naive_reconstructed_strength_correlations.py; echo "008_cal
 python 010_detect_communities.py; echo "010_detect_communities.py completed."
 
 echo "Midterm analysis pipeline completed."
-echo "\n\n\n"
+echo ""
+echo ""
+echo ""

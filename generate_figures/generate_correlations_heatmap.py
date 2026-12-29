@@ -17,6 +17,8 @@ Author:
 import os
 
 import matplotlib.pyplot as plt
+
+from pkg.figures import save_figure, seed_figure_randomness
 import pandas as pd
 import seaborn as sns
 
@@ -24,17 +26,25 @@ import seaborn as sns
 # Change the current directory to the location of this script
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
+seed_figure_randomness()
+
 OUTPUT_DIR = "figures"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+from pkg.paths import BLUESKY_NETWORKS_STATS_DIR, MIDTERM_NETWORKS_STATS_DIR
 
 # Load correlation data. Each row represents a single comparison of node strength
 # values (out of 100) between the naive and PDI-reconstructed networks at all parameter settings
 print("\nLoading correlation data...")
 bs_corrs = pd.read_parquet(
-    "/data_volume/cascade_reconstruction/bluesky/networks_stats/strength_differences/bluesky_node_strength_correlations.parquet"
+    BLUESKY_NETWORKS_STATS_DIR
+    / "strength_differences"
+    / "bluesky_node_strength_correlations.parquet"
 )
 mid_corrs = pd.read_parquet(
-    "/data_volume/cascade_reconstruction/networks_stats/strength_differences/midterm_node_strength_correlations.parquet"
+    MIDTERM_NETWORKS_STATS_DIR
+    / "strength_differences"
+    / "midterm_node_strength_correlations.parquet"
 )
 
 # Calculate the mean correlation between node strength values for each parameter setting
@@ -68,6 +78,7 @@ heatmap1 = sns.heatmap(
     square=True,
     cmap="viridis",
     annot=True,
+    fmt=".2f",  # Always show two decimals in each cell
     ax=ax1,
     cbar=False,  # Disable individual colorbar
 )
@@ -88,6 +99,7 @@ heatmap2 = sns.heatmap(
     square=True,
     cmap="viridis",
     annot=True,
+    fmt=".2f",  # Always show two decimals in each cell
     ax=ax2,
     cbar=False,  # Disable individual colorbar
 )
@@ -115,5 +127,5 @@ print(f"Saving figures here: {OUTPUT_DIR}")
 for ext in ["png", "pdf", "svg"]:
     output_fname = f"correlations_heatmap.{ext}"
     output_fp = os.path.join(OUTPUT_DIR, output_fname)
-    fig.savefig(output_fp, bbox_inches="tight", dpi=800)
+    save_figure(fig, output_fp, bbox_inches="tight", dpi=800)
     print(f"\t- Saved {output_fname}")

@@ -1,0 +1,316 @@
+COMMUNITY DETECTION STATISTICS (main analysis: Twitter and Bluesky)
+===================================================================
+
+All comparisons are Jaccard similarities between a Louvain partition and the
+naive network's reference partition, computed with clusim. Tests are two-sided
+Mann-Whitney U.
+
+###################################################################
+TWITTER
+###################################################################
+
+Median Jaccard by comparison
+----------------------------
+  Naive vs. Naive (algorithmic baseline)     0.7631  (n=100)
+  Naive vs. PDI                              0.2329  (n=90,000)
+
+Median Jaccard for Naive vs. PDI, by parameter setting
+------------------------------------------------------
+  gamma=0.25, alpha=1.1: 0.2139  (n=10,000)
+  gamma=0.25, alpha=2.0: 0.2130  (n=10,000)
+  gamma=0.25, alpha=3.0: 0.2130  (n=10,000)
+  gamma=0.5, alpha=1.1: 0.2330  (n=10,000)
+  gamma=0.5, alpha=2.0: 0.2330  (n=10,000)
+  gamma=0.5, alpha=3.0: 0.2330  (n=10,000)
+  gamma=0.75, alpha=1.1: 0.2635  (n=10,000)
+  gamma=0.75, alpha=2.0: 0.2627  (n=10,000)
+  gamma=0.75, alpha=3.0: 0.2623  (n=10,000)
+
+Median modularity by network
+----------------------------
+  Naive                                      0.7780  (n=101)
+  PDI (all parameter settings)               0.7924  (n=90,000)
+  PDI (gamma=0.25, alpha=1.1)                0.7948
+  PDI (gamma=0.25, alpha=2.0)                0.7952
+  PDI (gamma=0.25, alpha=3.0)                0.7952
+  PDI (gamma=0.5, alpha=1.1)                 0.7924
+  PDI (gamma=0.5, alpha=2.0)                 0.7925
+  PDI (gamma=0.5, alpha=3.0)                 0.7924
+  PDI (gamma=0.75, alpha=1.1)                0.7908
+  PDI (gamma=0.75, alpha=2.0)                0.7907
+  PDI (gamma=0.75, alpha=3.0)                0.7905
+
+
+Twitter FAMILY 1: Headline comparison
+-------------------------------------
+Bonferroni correction applied across the 1 tests in this family.
+
+  Twitter: Baseline vs. PDI
+    median: 0.7631 (n=100) vs. 0.2329 (n=90,000)
+    Mann-Whitney U      = 9,000,000
+    p (uncorrected)     = 3.900e-67
+    p (Bonferroni)      = 3.900e-67
+    range:  [0.6800, 0.8608] vs. [0.1915, 0.2891]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+Twitter FAMILY 2: Baseline vs. PDI, by parameter setting
+--------------------------------------------------------
+Bonferroni correction applied across the 9 tests in this family.
+
+  Twitter: Baseline vs. PDI (gamma=0.25, alpha=1.1)
+    median: 0.7631 (n=100) vs. 0.2139 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.1959, 0.2234]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Twitter: Baseline vs. PDI (gamma=0.25, alpha=2.0)
+    median: 0.7631 (n=100) vs. 0.2130 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.1922, 0.2244]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Twitter: Baseline vs. PDI (gamma=0.25, alpha=3.0)
+    median: 0.7631 (n=100) vs. 0.2130 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.1915, 0.2259]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Twitter: Baseline vs. PDI (gamma=0.5, alpha=1.1)
+    median: 0.7631 (n=100) vs. 0.2330 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.2055, 0.2564]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Twitter: Baseline vs. PDI (gamma=0.5, alpha=2.0)
+    median: 0.7631 (n=100) vs. 0.2330 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.2082, 0.2550]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Twitter: Baseline vs. PDI (gamma=0.5, alpha=3.0)
+    median: 0.7631 (n=100) vs. 0.2330 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.2077, 0.2520]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Twitter: Baseline vs. PDI (gamma=0.75, alpha=1.1)
+    median: 0.7631 (n=100) vs. 0.2635 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.2242, 0.2891]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Twitter: Baseline vs. PDI (gamma=0.75, alpha=2.0)
+    median: 0.7631 (n=100) vs. 0.2627 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.2275, 0.2889]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Twitter: Baseline vs. PDI (gamma=0.75, alpha=3.0)
+    median: 0.7631 (n=100) vs. 0.2623 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.6800, 0.8608] vs. [0.2266, 0.2874]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+
+###################################################################
+BLUESKY
+###################################################################
+
+Median Jaccard by comparison
+----------------------------
+  Naive vs. Naive (algorithmic baseline)     0.6240  (n=100)
+  Naive vs. PDI                              0.3522  (n=90,000)
+
+Median Jaccard for Naive vs. PDI, by parameter setting
+------------------------------------------------------
+  gamma=0.25, alpha=1.1: 0.3402  (n=10,000)
+  gamma=0.25, alpha=2.0: 0.3368  (n=10,000)
+  gamma=0.25, alpha=3.0: 0.3343  (n=10,000)
+  gamma=0.5, alpha=1.1: 0.3535  (n=10,000)
+  gamma=0.5, alpha=2.0: 0.3525  (n=10,000)
+  gamma=0.5, alpha=3.0: 0.3495  (n=10,000)
+  gamma=0.75, alpha=1.1: 0.3691  (n=10,000)
+  gamma=0.75, alpha=2.0: 0.3734  (n=10,000)
+  gamma=0.75, alpha=3.0: 0.3684  (n=10,000)
+
+Median modularity by network
+----------------------------
+  Naive                                      0.9272  (n=101)
+  PDI (all parameter settings)               0.9244  (n=90,000)
+  PDI (gamma=0.25, alpha=1.1)                0.9241
+  PDI (gamma=0.25, alpha=2.0)                0.9240
+  PDI (gamma=0.25, alpha=3.0)                0.9239
+  PDI (gamma=0.5, alpha=1.1)                 0.9244
+  PDI (gamma=0.5, alpha=2.0)                 0.9243
+  PDI (gamma=0.5, alpha=3.0)                 0.9244
+  PDI (gamma=0.75, alpha=1.1)                0.9247
+  PDI (gamma=0.75, alpha=2.0)                0.9248
+  PDI (gamma=0.75, alpha=3.0)                0.9247
+
+
+Bluesky FAMILY 1: Headline comparison
+-------------------------------------
+Bonferroni correction applied across the 1 tests in this family.
+
+  Bluesky: Baseline vs. PDI
+    median: 0.6240 (n=100) vs. 0.3522 (n=90,000)
+    Mann-Whitney U      = 9,000,000
+    p (uncorrected)     = 3.900e-67
+    p (Bonferroni)      = 3.900e-67
+    range:  [0.5380, 0.7110] vs. [0.2565, 0.4609]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+Bluesky FAMILY 2: Baseline vs. PDI, by parameter setting
+--------------------------------------------------------
+Bonferroni correction applied across the 9 tests in this family.
+
+  Bluesky: Baseline vs. PDI (gamma=0.25, alpha=1.1)
+    median: 0.6240 (n=100) vs. 0.3402 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2667, 0.4266]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Bluesky: Baseline vs. PDI (gamma=0.25, alpha=2.0)
+    median: 0.6240 (n=100) vs. 0.3368 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2608, 0.4014]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Bluesky: Baseline vs. PDI (gamma=0.25, alpha=3.0)
+    median: 0.6240 (n=100) vs. 0.3343 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2565, 0.4057]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Bluesky: Baseline vs. PDI (gamma=0.5, alpha=1.1)
+    median: 0.6240 (n=100) vs. 0.3535 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2735, 0.4334]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Bluesky: Baseline vs. PDI (gamma=0.5, alpha=2.0)
+    median: 0.6240 (n=100) vs. 0.3525 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2611, 0.4272]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Bluesky: Baseline vs. PDI (gamma=0.5, alpha=3.0)
+    median: 0.6240 (n=100) vs. 0.3495 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2654, 0.4183]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Bluesky: Baseline vs. PDI (gamma=0.75, alpha=1.1)
+    median: 0.6240 (n=100) vs. 0.3691 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2820, 0.4472]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Bluesky: Baseline vs. PDI (gamma=0.75, alpha=2.0)
+    median: 0.6240 (n=100) vs. 0.3734 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2731, 0.4609]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+
+  Bluesky: Baseline vs. PDI (gamma=0.75, alpha=3.0)
+    median: 0.6240 (n=100) vs. 0.3684 (n=10,000)
+    Mann-Whitney U      = 1,000,000
+    p (uncorrected)     = 1.484e-66
+    p (Bonferroni)      = 1.336e-65
+    range:  [0.5380, 0.7110] vs. [0.2866, 0.4445]
+    common-language ES  = 1.0000  (P[first > second]; 0.5 = no difference)
+    rank-biserial r     = 1.0000
+    NOTE: the two distributions do not overlap at all, which is why the
+          effect size is exactly 1.
+

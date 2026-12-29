@@ -9,6 +9,7 @@ Inputs:
 
 Outputs:
     - .txt file with the correlation statistics.
+    - latex/ .txt file with the same statistics as a LaTeX tabular, for \\input{}.
 
 Author:
     Matthew DeVerna
@@ -21,12 +22,23 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 OUTDIR = "statistics"
 OUTFILE = "naive_vs_reconstructed_node_str_corrs.txt"
-os.makedirs(OUTDIR, exist_ok=True)
+LATEX_DIR = os.path.join(OUTDIR, "latex")
+os.makedirs(LATEX_DIR, exist_ok=True)
+
+from pkg.paths import BLUESKY_NETWORKS_STATS_DIR, MIDTERM_NETWORKS_STATS_DIR
 
 # Each row in these files contain correlations between the strength of a node in a naive
 # network and the strength of the same node in the reconstructed version of that same network..
-BLUESKY_NODE_STR_CORRS = "/data_volume/cascade_reconstruction/bluesky/networks_stats/strength_differences/bluesky_node_strength_correlations.parquet"
-MIDTERM_NODE_STR_CORRS = "/data_volume/cascade_reconstruction/networks_stats/strength_differences/midterm_node_strength_correlations.parquet"
+BLUESKY_NODE_STR_CORRS = str(
+    BLUESKY_NETWORKS_STATS_DIR
+    / "strength_differences"
+    / "bluesky_node_strength_correlations.parquet"
+)
+MIDTERM_NODE_STR_CORRS = str(
+    MIDTERM_NETWORKS_STATS_DIR
+    / "strength_differences"
+    / "midterm_node_strength_correlations.parquet"
+)
 bs_corrs = pd.read_parquet(BLUESKY_NODE_STR_CORRS)
 mid_corrs = pd.read_parquet(MIDTERM_NODE_STR_CORRS)
 
@@ -75,11 +87,6 @@ mid_corrs_combined = pd.merge(
 # Combine both platforms into one dataframe
 combined_corrs = pd.concat([bs_corrs_combined, mid_corrs_combined], ignore_index=True)
 
-# Rename columns for clarity
-combined_corrs = combined_corrs.rename(
-    columns={"mean_correlation_x": "mean", "std_correlation_y": "std"}
-)
-
 # Sort to match the manuscript
 combined_corrs = combined_corrs.sort_values(["gamma", "alpha"])
 
@@ -92,3 +99,29 @@ with open(output_path, "w") as f:
         f.write(f"Correlation Statistics for {platform.capitalize()}:\n")
         f.write(platform_corrs.round(4).to_string(index=False))
         f.write("\n\n")
+
+# Write the same statistics as a LaTeX tabular (one row per parameter setting)
+wide = combined_corrs.pivot(
+    index=["gamma", "alpha"],
+    columns="platform",
+    values=["mean_correlation", "std_correlation"],
+).sort_index()
+lines = [
+    "\\begin{tabular}{cc cc cc}",
+    "&  & \\multicolumn{2}{c}{Twitter} & \\multicolumn{2}{c}{Bluesky} \\\\",
+    "\\cmidrule(lr){3-4} \\cmidrule(lr){5-6}",
+    "$\\gamma$ & $\\alpha$ & $\\bar{\\rho}$ & $\\sigma$ & $\\bar{\\rho}$ & $\\sigma$ \\\\",
+]
+previous_gamma = None
+for (gamma, alpha), row in wide.iterrows():
+    if gamma != previous_gamma:
+        lines.append("\\midrule")
+        previous_gamma = gamma
+    cells = [f"{gamma:g}", f"{alpha:.1f}"]
+    for platform in ["twitter", "bluesky"]:
+        cells.append(f"{row[('mean_correlation', platform)]:.3f}")
+        cells.append(f"{row[('std_correlation', platform)]:.3f}")
+    lines.append(" & ".join(cells) + " \\\\")
+lines += ["\\bottomrule", "\\end{tabular}"]
+with open(os.path.join(LATEX_DIR, OUTFILE), "w") as f:
+    f.write("\n".join(lines) + "\n")

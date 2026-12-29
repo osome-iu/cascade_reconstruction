@@ -3,4 +3,4 @@
 Code that cleans or manipulates data prior to analysis should be saved here.
 
 ### Contents
-- `clean_raw_data_anon.py`: script to clean data saved in `vosoughi_replication_code/data/chunked_raw_data_anon`
+- `clean_raw_data_anon.py`: script that cleaned the raw Vosoughi et al. data (not distributed here) into `data/vosoughi/cleaned_data/clean_raw_data_anon.parquet`

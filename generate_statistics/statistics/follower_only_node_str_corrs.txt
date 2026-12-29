@@ -1,0 +1,26 @@
+NODE STRENGTH CORRELATION STATISTICS (Bluesky follower-graph reconstructions)
+
+Correlation for TID (naive vs. TID network):
+ num_networks = 1
+ spearman_r   = 0.6617
+
+Correlation Statistics for PDI-follower-only (naive vs. reconstructed):
+ gamma  alpha  mean_correlation  std_correlation  num_networks
+  0.25    1.1            0.7107           0.0015           100
+  0.25    2.0            0.7050           0.0014           100
+  0.25    3.0            0.7017           0.0015           100
+  0.50    1.1            0.7228           0.0016           100
+  0.50    2.0            0.7192           0.0016           100
+  0.50    3.0            0.7162           0.0015           100
+  0.75    1.1            0.7357           0.0015           100
+  0.75    2.0            0.7337           0.0015           100
+  0.75    3.0            0.7327           0.0014           100
+
+Range of mean correlations across PDI-follower-only parameter settings:
+ min = 0.7017, max = 0.7357
+
+TID reconstruction of the empirical cascades: follower assumption
+Inferred edges where the resharer follows none of the earlier users:
+ 2,024 of 16,628 (12.2%)
+Cascades with at least one such edge:
+ 1,336 of 4,710 (28.4%)

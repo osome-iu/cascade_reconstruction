@@ -20,6 +20,8 @@ import os
 import glob as glob
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+
+from pkg.figures import save_figure, seed_figure_randomness
 import numpy as np
 import pandas as pd
 
@@ -31,9 +33,12 @@ mpl.rcParams["font.size"] = 16
 # Change the current working directory to the script's location
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
+seed_figure_randomness()
+
 OUTPUT_DIR = "figures"
-METRICS_DIR = "../output/cascade_metrics"
-CAS_DIR_BASE = "../output/reconstructed_data"
+from pkg.paths import VOSOUGHI_METRICS_DIR
+
+METRICS_DIR = str(VOSOUGHI_METRICS_DIR)
 ALPHA_DIRS = ["alpha_1_1", "alpha_1_5", "alpha_2_0", "alpha_2_5", "alpha_3_0"]
 GAMMA_DIRS = ["gamma_0_25", "gamma_0_5", "gamma_0_75"]
 
@@ -243,5 +248,5 @@ extensions = ["pdf", "png", "svg"]
 # Save the figure in different formats using a loop
 for ext in extensions:
     output_path = os.path.join(OUTPUT_DIR, f"{file_name}.{ext}")
-    fig.savefig(output_path, dpi=800, bbox_inches="tight")
+    save_figure(fig, output_path, dpi=800, bbox_inches="tight")
     print(f"- Created: {output_path}")

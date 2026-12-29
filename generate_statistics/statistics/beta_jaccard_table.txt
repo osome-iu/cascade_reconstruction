@@ -1,0 +1,23 @@
+TID RECOVERY OF SYNTHETIC GROUND-TRUTH CASCADES
+==============================================
+
+Edge-set Jaccard between each synthetic cascade's known ground truth and its
+TID reconstruction, averaged over all cascade-replicate observations at each beta.
+Each mean aggregates 22,660 observations (2,266 cascades x 10 replicates).
+Confidence intervals are bootstrapped with 1,000 resamples.
+Cascades with fewer than three nodes are excluded, as no inference is
+required when the only possible parent is the root.
+
+beta  Mean Jaccard  95% CI        
+----  ------------  --------------
+0.00  0.971         [0.970, 0.973]
+0.05  0.907         [0.905, 0.909]
+0.10  0.853         [0.850, 0.856]
+0.20  0.756         [0.753, 0.760]
+0.30  0.682         [0.679, 0.686]
+0.50  0.573         [0.569, 0.577]
+0.70  0.499         [0.495, 0.503]
+0.90  0.455         [0.451, 0.459]
+
+Generation steps at beta = 0.00 where the parent had no follower left to add
+(child drawn at random): 1.9%

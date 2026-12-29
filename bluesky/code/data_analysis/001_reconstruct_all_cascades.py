@@ -3,30 +3,30 @@ Purpose:
     Reconstruct all bluesky cascades using PDI.
 
 Note:
-    - Cascades of length 2 are not reconstructed as they are not cascades.
-    - Cascades are saved in directories that indicate their creation parameters.
-        - This information is also included within each cascade object itself.
+    - Cascades of length 2 are not reconstructed as they are not cascades. They have only
+        one possible edge, so that single version is included in every version file.
+    - Cascades whose original post does not come first (after sorting by time) are
+        skipped and excluded from the manifest. This happens for 19 cascades.
 
 Input:
     None. Paths are set and data is loaded in.
 
 Output:
-    - Cascades are output to the output/reconstructed_data directory.
-        - The output directory will contain subdirectories that indicate the creation parameters
-            utilized (gamma and alpha).
-        - Inside those subdirectories, a directory will be created based on the cascade ID
-        - Files inside the cascade ID directory (GMLz format) will represent different versions
-            of that cascade ID and will be zfilled and numbered 001, 002, ... 100.
-    - E.g., the structure below shows 100 versions of cascade `cleaned-uri-string` (replaced by
-        a "cleaned" URI value; see function below):
+    - One parquet edge list per (gamma, alpha, version) under
+        data/bluesky/reconstructed_cascades/ (see pkg.cascade_io for the format), e.g.:
         ```
-        `cleaned-uri-string/`
-        |- v_001.gmlz
-        |- v_002.gmlz
-        |- ...
-        |- v_100.gmlz
+        gamma_0_25/
+        |- alpha_1_1/
+        |  |- v_001.parquet
+        |  |- ...
+        |  |- v_100.parquet
         ```
-    - We also save a new line delimited .txt file where each line represents one of the URIs that we generate
+    - data/bluesky/reconstructed_cascades/cascade_manifest.parquet: one row per cascade
+        with its number of versions (1 or 100) and size (number of nodes). Cascade IDs
+        are shortened URIs (see pkg.bluesky_utils.clean_uri_for_fname).
+    - We also save a new line delimited .txt file where each line represents one of the
+        URIs that we use (data/bluesky/sampled_cascades/final_uris_list.txt).
+
 Authors:
 - Francesco Pierri
 - Matthew DeVerna
@@ -39,35 +39,36 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from igraph import Graph
 from joblib import Parallel, delayed
 
 # Local project package
 from pkg import reconstruction
+from pkg.bluesky_utils import clean_uri_for_fname, load_authors_data
+from pkg.cascade_io import EdgeListWriter, write_manifest
+from pkg.paths import (
+    BLUESKY_RECON_DIR,
+    BLUESKY_SAMPLED_CASCADES_DIR,
+    version_path,
+)
+from pkg.seeding import seed_numpy
 
 
 N_SIMULATIONS = 100
 N_PROCS = multiprocessing.cpu_count()
 
-AUTHORS_DIR = "/data_volume/cascade_reconstruction/bluesky/author_profiles"
-DATA_DIR = "/data_volume/cascade_reconstruction/bluesky/sampled_cascades"
-OUT_DIR = "/data_volume/cascade_reconstruction/pdi_bluesky"
+DATA_DIR = BLUESKY_SAMPLED_CASCADES_DIR
+OUT_DIR = BLUESKY_RECON_DIR
 
 # Setting values for the power law
 GAMMA_VALUES = [0.25, 0.5, 0.75]
 ALPHA_VALUES = [1.1, 1.5, 2.0, 2.5, 3.0]
 XMIN = 1
 
+# Flush a row group to disk roughly every this many edges
+EDGES_PER_ROW_GROUP = 250_000
 
-def load_authors_data():
-    """
-    Return a dataframe of authors meta data
-    """
-    author_files = [os.path.join(AUTHORS_DIR, f) for f in os.listdir(AUTHORS_DIR)]
-    authors = []
-    for f in author_files:
-        authors.append(pd.read_parquet(f))
-    return pd.concat(authors).reset_index(drop=True)
+# Lazily loaded copy of the cascade records inside each worker process
+_RECORDS = None
 
 
 def entire_cascade_reconstruction(
@@ -85,7 +86,8 @@ def entire_cascade_reconstruction(
     - edge_list (list) : list of tuples representing a directed graph's edges
         - Format will be (source, target) or (parent_id, reposter_id)
     """
-    # Must be true so we save the calculation below
+    # The first edge (root -> first resharer) is fixed by temporal ordering, so no
+    # inference is needed.
     edge_list = [(poten_edge_users[0], poten_edge_users[1])]
 
     # Iterate over all reposts (but the root and first RT) to infer the parent
@@ -116,22 +118,22 @@ def entire_cascade_reconstruction(
     return edge_list
 
 
-def clean_uri_for_fname(uri):
+def load_cascade_records():
     """
-    Remove the repetative text from a uri for a simpler file name
+    Load the sampled Bluesky cascade data as one temporally ordered record per cascade.
 
-    Converts
-        - 'at://did:plc:223yxsx3ifr4vghg36hi3w4a/app.bsky.feed.post/3kmrdg2pfom2f'
-    to
-        - '223yxsx3ifr4vghg36hi3w4a-3kmrdg2pfom2f'
+    Cascades with any missing author profile are dropped (n = 271) and cascades whose original post does not come
+    first after sorting by time are skipped (n = 19).
+
+    Returns:
+    ----------
+    - records (list[dict]) : one dict per cascade, sorted by cascade_id, with keys:
+        - "cascade_id" (str) : the shortened cascade URI
+        - "uri" (str) : the full cascade URI
+        - "users" (list[str]) : temporally ordered author DIDs, index 0 is the root
+        - "tstamps" (list[int]) : matching Unix timestamps (seconds)
+        - "fcounts" (numpy.ndarray) : matching follower counts
     """
-    return uri.replace("at://did:plc:", "").replace("/app.bsky.feed.post/", "-")
-
-
-if __name__ == "__main__":
-    warnings.filterwarnings("ignore")
-
-    # Load data
     data = pd.read_parquet(os.path.join(DATA_DIR, "sampled_cascades.parquet"))
     authors_df = load_authors_data()
 
@@ -147,7 +149,8 @@ if __name__ == "__main__":
         right_on="did",
         how="inner",  # excludes rows where authors are missing
     )
-    # Differences in these counts reflect cascades that, in the new frame, have missing author info
+    # Differences in these counts reflect cascades with at least one author missing from
+    # the profile table
     cascade_df_counts = data.subject_uri.value_counts()
     merged_df_counts = merge_df.subject_uri.value_counts()
     difference = cascade_df_counts - merged_df_counts
@@ -170,122 +173,154 @@ if __name__ == "__main__":
 
     # All other posts have type == "repost"
     all_cascades = list(data[data.type == "post"]["uri"].unique())
-    num_cascades = len(all_cascades)
 
-    # Stores all of the uris that we use and later saves them
-    all_uris = set()
+    records = []
+    num_root_skips = 0
+    for uri in all_cascades:
+        # Select a single cascades data (root rows first so time ties resolve to the root)
+        cascade_frame = pd.concat(
+            [data[data["uri"] == uri], data[data["subject_uri"] == uri]]
+        )
+        cascade_frame = cascade_frame.sort_values(
+            "clean_dt", ascending=True, kind="stable"
+        ).reset_index(drop=True)
+
+        # This happens for 19 cascades.
+        if cascade_frame.iloc[0]["type"] != "post":
+            num_root_skips += 1
+            continue
+
+        records.append(
+            {
+                "cascade_id": clean_uri_for_fname(uri),
+                "uri": uri,
+                "users": list(cascade_frame["author"]),
+                "tstamps": [int(dt.timestamp()) for dt in cascade_frame.clean_dt],
+                "fcounts": np.array(cascade_frame["followers_count"]),
+            }
+        )
+    print(f"Skipped {num_root_skips} cascades: original post comes after a repost.")
+
+    records.sort(key=lambda rec: rec["cascade_id"])
+    return records
+
+
+def get_records():
+    """
+    Return the cascade records, loading them once per worker process.
+
+    Returns:
+    ----------
+    - records (list[dict]) : see `load_cascade_records`
+    """
+    global _RECORDS
+    if _RECORDS is None:
+        _RECORDS = load_cascade_records()
+    return _RECORDS
+
+
+def reconstruct_one_version(gamma, alpha, version):
+    """
+    Reconstruct every cascade once and write one version file.
+
+    The file is written to a temporary name and renamed on completion, so an interrupted
+    run can be resumed safely by re-running the script.
+
+    Parameters:
+    -----------
+    - gamma (float) : the gamma parameter value
+    - alpha (float) : the alpha parameter value
+    - version (int) : the cascade version number (1-indexed)
+
+    Returns:
+    ----------
+    - out_path (str) : the version file that was written
+    """
+    seed_numpy("bluesky", gamma, alpha, version)
+    records = get_records()
+
+    out_path = str(version_path(OUT_DIR, gamma, alpha, version))
+    tmp_path = out_path + ".tmp"
+    buffer = []
+    with EdgeListWriter(tmp_path) as writer:
+        for rec in records:
+            if len(rec["users"]) == 2:
+                # One possible edge; no reconstruction needed
+                edge_list = [(rec["users"][0], rec["users"][1])]
+            else:
+                edge_list = entire_cascade_reconstruction(
+                    rec["users"],
+                    rec["tstamps"],
+                    rec["fcounts"],
+                    gamma,
+                    alpha,
+                    XMIN,
+                )
+            buffer.extend(
+                (rec["cascade_id"], source, target) for source, target in edge_list
+            )
+            if len(buffer) >= EDGES_PER_ROW_GROUP:
+                writer.write(buffer)
+                buffer = []
+        writer.write(buffer)
+    os.replace(tmp_path, out_path)
+    return out_path
+
+
+if __name__ == "__main__":
+    warnings.filterwarnings("ignore")
+
+    # Write the cascade manifest (the authoritative record of the study's cascade set)
+    records = load_cascade_records()
+    write_manifest(
+        [
+            {
+                "cascade_id": rec["cascade_id"],
+                "num_versions": 1 if len(rec["users"]) == 2 else N_SIMULATIONS,
+                "size": len(rec["users"]),
+            }
+            for rec in records
+        ],
+        OUT_DIR,
+    )
+    print(f"Manifest written for {len(records):,} cascades.")
+
+    # Save the URIs that we use, one per line
+    output_uri_filepath = os.path.join(DATA_DIR, "final_uris_list.txt")
+    with open(output_uri_filepath, "w") as file:
+        for uri in sorted(rec["uri"] for rec in records):
+            file.write(uri + "\n")
+
+    del records  # Workers load their own copy
 
     for gamma in GAMMA_VALUES:
-        gamma_dir = os.path.join(OUT_DIR, f"gamma_{gamma}".replace(".", "_"))
-
         print("#" * 50)
         print(f"gamma = {gamma}".upper())
         print("#" * 50)
 
         for alpha in ALPHA_VALUES:
-            alpha_dir = os.path.join(gamma_dir, f"alpha_{alpha}".replace(".", "_"))
-
             print("#" * 50)
             print(f"alpha = {alpha}".upper())
             print("#" * 50)
 
-            # Skip completed alpha levels
-            if os.path.exists(alpha_dir):
-                num_cascade_dirs = len(os.listdir(alpha_dir))
-                if num_cascade_dirs == num_cascades:
-                    print(f"We are reconstructing {num_cascades} cascades.")
-                    print(f"Cascade directories in {alpha_dir}: {num_cascade_dirs}")
-                    print("All cascades generated. Skipping...")
-                    continue
-                else:
-                    print(f"We are reconstructing {num_cascades} cascades.")
-                    print(f"Cascade directories in {alpha_dir}: {num_cascade_dirs}")
-                    print("Some cascades not generated so we continue...")
+            # Skip completed version files
+            missing = [
+                version
+                for version in range(1, N_SIMULATIONS + 1)
+                if not os.path.exists(version_path(OUT_DIR, gamma, alpha, version))
+            ]
+            if not missing:
+                print("All version files generated. Skipping...")
+                continue
+            print(f"Generating {len(missing)} of {N_SIMULATIONS} version files...")
 
-            for cas_num, uri in enumerate(all_cascades, start=1):
-                print(f"Working on cascade: {uri} ({cas_num}/{num_cascades})...")
-                uri_clean = clean_uri_for_fname(uri)
-                cascade_dir = os.path.join(alpha_dir, uri_clean)
-                if os.path.exists(cascade_dir) and len(os.listdir(cascade_dir)) == 100:
-                    print(f"\t - Directory <{cascade_dir}> already exists. Skipping...")
-                    continue
-
-                # Select a single cascades data
-                cascade_frame = pd.concat(
-                    [data[data["uri"] == uri], data[data["subject_uri"] == uri]]
-                )
-
-                cascade_frame = cascade_frame.sort_values(
-                    "clean_dt", ascending=True
-                ).reset_index(drop=True)
-
-                # This happens for 19 cascades.
-                if cascade_frame.iloc[0]["type"] != "post":
-                    print("\t - Skip cascade: original post comes after a repost.")
-                    continue
-
-                # Past this point we create and store cascades, so we can now store the uri
-                all_uris.add(uri)
-                os.makedirs(cascade_dir, exist_ok=True)
-
-                num_posts = len(cascade_frame)
-                print(f"\t - Number of posts: {num_posts:,}")
-
-                # We only need to generate one version of cascades len 2 because we are not guessing.
-                num_cascade_versions = 1 if (num_posts == 2) else N_SIMULATIONS
-
-                # Create lists for the function below
-                poten_edge_users = list(cascade_frame["author"])
-                poten_edge_tstamps = [
-                    int(dt.timestamp()) for dt in cascade_frame.clean_dt
-                ]
-                poten_edge_fcounts = np.array(cascade_frame["followers_count"])
-
-                ## Using joblib (https://joblib.readthedocs.io/en/latest/) ----> much faster
-                backend = "loky"
-                edge_lists = Parallel(n_jobs=N_PROCS, backend=backend)(
-                    delayed(entire_cascade_reconstruction)(
-                        poten_edge_users,
-                        poten_edge_tstamps,
-                        poten_edge_fcounts,
-                        gamma,
-                        alpha,
-                        XMIN,
-                    )
-                    for _ in range(num_cascade_versions)
-                )
-
-                # Save each version as it's own graph file
-                for vnum, edge_list in enumerate(edge_lists, start=1):
-                    # Create the graph, store cascade ID and creation parameters
-                    g = Graph(directed=True)
-                    g.cascade_id = uri
-                    g.alpha = alpha
-                    g.gamma = gamma
-
-                    # Generate vertex set
-                    all_vertices = set()
-                    for source, target in edge_list:
-                        all_vertices.add(source)
-                        all_vertices.add(target)
-
-                    # Add vertices and edges
-                    g.add_vertices(list(all_vertices))
-                    g.add_edges(edge_list)
-
-                    # Create the correct directory and filename
-                    output_path_fname = os.path.join(
-                        cascade_dir, f"v_{str(vnum).zfill(3)}.gmlz"
-                    )
-
-                    # Write the compressed graphml file for each cascade version
-                    g.write(output_path_fname, format="graphmlz")
-
-    output_uri_filepath = os.path.join(DATA_DIR, "final_uris_list.txt")
-    with open(output_uri_filepath, "w") as file:
-        # Write each string from the set to the file on a new line
-        for uri in all_uris:
-            file.write(uri + "\n")
+            # Parallelize with joblib (https://joblib.readthedocs.io/en/latest/)
+            backend = "loky"
+            completed = Parallel(n_jobs=N_PROCS, backend=backend, verbose=10)(
+                delayed(reconstruct_one_version)(gamma, alpha, version)
+                for version in missing
+            )
+            print(f"Wrote {len(completed)} version files.")
 
     print("#" * 50)
-    print(f"Script complete!")
+    print("Script complete!")

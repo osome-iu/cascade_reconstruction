@@ -1,6 +1,6 @@
 """
 Purpose:
-    This script generates a nine-panel figure illustrating cascade similarity metrics. 
+    This script generates a nine-panel figure illustrating cascade similarity metrics.
 
 Input:
     - None. Data loaded with constants defined in the script.
@@ -22,14 +22,20 @@ import seaborn as sns
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 
+from pkg.figures import FIGURE_SEED, save_figure, seed_figure_randomness
+
 from matplotlib.ticker import FuncFormatter
 
-mpl.rcParams["font.size"] = 12
+mpl.rcParams["font.size"] = 16
 
 # Ensures the relative paths work when running the script
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-SIM_DIR = "../output/cascade_similarity_metrics"
+seed_figure_randomness()
+
+from pkg.paths import VOSOUGHI_SIMILARITY_DIR
+
+SIM_DIR = str(VOSOUGHI_SIMILARITY_DIR)
 OUTPUT_DIR = "figures"
 
 
@@ -85,6 +91,7 @@ for gamma in [0.25, 0.5, 0.75]:
             lowess=True,
             x_bins=500,
             n_boot=1000,
+            seed=FIGURE_SEED,
             scatter_kws={"s": 10, "marker": "x", "alpha": 0.5},
             label="PDI vs. PDI",
             color="k",
@@ -98,6 +105,7 @@ for gamma in [0.25, 0.5, 0.75]:
             lowess=True,
             x_bins=500,
             n_boot=1000,
+            seed=FIGURE_SEED,
             scatter_kws={"s": 10, "marker": "x", "alpha": 0.5},
             label="PDI vs. TID",
             color="tomato",
@@ -111,7 +119,7 @@ for gamma in [0.25, 0.5, 0.75]:
 
         ax[row_ix][col_ix].set_title(
             label=r"$\gamma =$" + f"{gamma}\n" + r"$\alpha =$" + f"{alpha}",
-            fontsize=11,
+            fontsize=14,
             y=0.8,
         )
 
@@ -122,7 +130,7 @@ for gamma in [0.25, 0.5, 0.75]:
 
     row_ix += 1
 
-ax[1][2].legend(frameon=True, loc="center right", fontsize=10)
+ax[1][2].legend(frameon=True, loc="center right", fontsize=14)
 
 ax[2][0].set_xlabel("cascade size")
 ax[2][1].set_xlabel("cascade size")
@@ -132,7 +140,7 @@ ax[2][0].xaxis.set_major_formatter(FuncFormatter(myLogFormat))
 
 sns.despine()
 
-plt.subplots_adjust(hspace=0.1, wspace=0.2)
+plt.subplots_adjust(hspace=0.2, wspace=0.2)
 
 
 # Save the figure in the specified formats
@@ -140,5 +148,5 @@ print(f"Saving figures here: {OUTPUT_DIR}")
 for ext in ["png", "pdf", "svg"]:
     output_fname = f"cascade_sim_multi_panel.{ext}"
     output_fp = os.path.join(OUTPUT_DIR, output_fname)
-    fig.savefig(output_fp, bbox_inches="tight", dpi=800)
+    save_figure(fig, output_fp, bbox_inches="tight", dpi=800)
     print(f"\t- Saved {output_fname}")

@@ -6,6 +6,8 @@ Note:
     - We return mean values only as saving all 4,950 comparisons for each of the
         cascades would create > 200M rows for each alpha level:
         --> 4,950 comparisons * ~40,000 cascades = 198,000,000
+    - Cascades are processed in batches so that only a bounded number of cascades'
+        cross-version edge sets are held in memory at once.
 
 Output:
     - Pandas dataframe of cascade similarity metrics.
@@ -29,25 +31,32 @@ Author:
 - Matthew DeVerna
 """
 import argparse
-import glob
 import os
 
 import numpy as np
 import pandas as pd
-import pickle as pkl
 
-from igraph import Graph
 from itertools import combinations
-from pathlib import Path
 
 from pkg.boot import bootstrap_ci
+from pkg.cascade_io import (
+    edge_sets_by_cascade,
+    iter_cascade_version_edge_sets,
+    load_manifest,
+    read_edge_list,
+)
+from pkg.paths import VOSOUGHI_RECON_DIR, VOSOUGHI_SIMILARITY_DIR, VOSOUGHI_TID_DIR
+from pkg.seeding import seed_numpy
 
-REC_DATA_DIR = "../../output/reconstructed_data"
-OUTPUT_DIR = "../../output/cascade_similarity_metrics"
+OUTPUT_DIR = VOSOUGHI_SIMILARITY_DIR
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 ALPHA_DIRS = ["alpha_1_1", "alpha_1_5", "alpha_2_0", "alpha_2_5", "alpha_3_0"]
 GAMMA_DIRS = ["gamma_0_25", "gamma_0_5", "gamma_0_75"]
+NUM_VERSIONS = 100
+
+# How many cascades' cross-version edge sets to hold in memory at once
+BATCH_SIZE = 1_000
 
 
 def parse_args():
@@ -64,7 +73,7 @@ def parse_args():
         "--gamma",
         required=True,
         choices=GAMMA_DIRS,
-        help=f"Select the desired alpha for reconstructed cascades.",
+        help=f"Select the desired gamma for reconstructed cascades.",
     )
     parser.add_argument(
         "--alpha",
@@ -114,65 +123,45 @@ if __name__ == "__main__":
     tid = args.tid
     gamma_dir = args.gamma
     alpha_dir = args.alpha
-    cascade_type = f"pdi_{args.type}"
-    if cascade_type == "pdi_midterm":
+    if args.type == "midterm":
         raise Exception("Not implemented yet! Must update for new midterm data!")
-    cascade_dir_base = os.path.join(REC_DATA_DIR, cascade_type)
-
-    if tid:
-        tid_files = sorted(
-            glob.glob(os.path.join(REC_DATA_DIR, "time_inferred_diffusion/*pkl"))
-        )
-        tid_graphs = {}
-        for file in tid_files:
-            with open(file, "rb") as f:
-                graph_list = pkl.load(f)
-                for graph in graph_list:
-                    tid_graphs[graph.cascade_id] = graph
-
-    alpha_path = os.path.join(cascade_dir_base, gamma_dir, alpha_dir)
-    cascade_ids = os.listdir(alpha_path)
-    num_cascades = len(cascade_ids)
-
-    # Handles symbolic link weirdness, if present.
-    alpha_path = Path(alpha_path).resolve()
+    recon_dir = VOSOUGHI_RECON_DIR
 
     gamma_val = float(".".join(gamma_dir.split("_")[1:]))
     alpha_val = float(".".join(alpha_dir.split("_")[1:]))
     print(f"Working on (gamma, alpha): ({gamma_val}, {alpha_val})...")
 
+    # Seed the bootstrap
+    seed_numpy("vosoughi-similarity", gamma_val, alpha_val, "tid" if tid else "pdi")
+
+    if tid:
+        tid_edges = read_edge_list(os.path.join(VOSOUGHI_TID_DIR, "tid_edges.parquet"))
+        tid_edge_sets = edge_sets_by_cascade(tid_edges)
+        del tid_edges
+
+    # The manifest is the authoritative record of the study's cascade set.
+    # Skip cascades with only one version (length == 2).
+    manifest = load_manifest(recon_dir)
+    manifest = manifest[manifest.num_versions > 1]
+    cascade_ids = list(manifest.cascade_id)
+    cascade_sizes = dict(zip(manifest.cascade_id, manifest["size"]))
+    num_cascades = len(cascade_ids)
+
     records = []
-    for cas_num, cascade_id in enumerate(cascade_ids, start=1):
+    cascade_iterator = iter_cascade_version_edge_sets(
+        recon_dir,
+        gamma_val,
+        alpha_val,
+        cascade_ids,
+        NUM_VERSIONS,
+        batch_size=BATCH_SIZE,
+    )
+    for cas_num, (cascade_id, edge_sets) in enumerate(cascade_iterator, start=1):
         print(f"\t- {cascade_id} ({cas_num} / {num_cascades})")
-
-        # Get all cascade version files
-        cas_dir = os.path.join(alpha_path, cascade_id)
-        cascade_version_files = sorted(os.listdir(cas_dir))
-
-        # Skip cascades with only one version (length == 2)
-        if len(cascade_version_files) == 1:
-            continue
-
-        # Load all versions of a cascade
-        edge_sets = []
-        for cas_version in cascade_version_files:
-            cas_version_path = os.path.join(cas_dir, cas_version)
-            graph = Graph.Read_GraphMLz(cas_version_path)
-            # Create edge set using 'names' (tids)
-            # Using 'names' is more explicit as the vertex indices (which count up from 0)
-            # many not match across cascade versions
-            g_edge_set = set(
-                (e.source_vertex["name"], e.target_vertex["name"]) for e in graph.es
-            )
-            edge_sets.append(g_edge_set)
 
         if tid:
             # Compare each graph version to the TID cascade
-            tid_graph = tid_graphs[cascade_id]
-            # Create edge set using 'names' (tids)
-            tid_edge_set = set(
-                (e.source_vertex["name"], e.target_vertex["name"]) for e in tid_graph.es
-            )
+            tid_edge_set = tid_edge_sets[cascade_id]
             edge_sets_comparisons = [(tid_edge_set, e) for e in edge_sets]
         else:
             # Compare all versions to one another
@@ -193,7 +182,7 @@ if __name__ == "__main__":
                 "gamma": gamma_val,
                 "alpha": alpha_val,
                 "cascade_id": cascade_id,
-                "size": graph.vcount(),
+                "size": cascade_sizes[cascade_id],
                 "jaccard_mean": np.mean(jaccard_list),
                 "prop_mismatched_parents_mean": np.mean(prop_mismatched_list),
                 "jaccard_ci_low": jaccard_ci_low,
