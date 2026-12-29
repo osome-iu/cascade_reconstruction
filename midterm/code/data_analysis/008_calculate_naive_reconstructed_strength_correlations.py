@@ -24,9 +24,9 @@ import pandas as pd
 
 from scipy import stats
 
-STRENGTH_DIFFS_DIR = (
-    "/data_volume/cascade_reconstruction/networks_stats/strength_differences/"
-)
+from pkg.paths import MIDTERM_NETWORKS_STATS_DIR
+
+STRENGTH_DIFFS_DIR = str(MIDTERM_NETWORKS_STATS_DIR / "strength_differences")
 
 # Get the list of files
 bs_files = os.listdir(STRENGTH_DIFFS_DIR)

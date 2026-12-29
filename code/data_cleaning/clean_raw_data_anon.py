@@ -19,18 +19,18 @@ Output:
 Author: Matthew DeVerna
 """
 
-import argparse
 import glob
 import os
 
-import numpy as np
 import pandas as pd
 
 from copy import deepcopy
 
+from pkg.paths import VOSOUGHI_CLEANED_DIR
+
 # The directory where the raw data is stored
 DATA_DIR = "../../vosoughi_replication_code/data/chunked_raw_data_anon/"
-OUT_DIR = "../../cleaned_data/"
+OUT_DIR = str(VOSOUGHI_CLEANED_DIR)
 VERACITY_MAP = {
     False: "false",
     "FALSE": "false",
@@ -41,21 +41,6 @@ VERACITY_MAP = {
     "r_33": None,
     "r_45": None,
 }
-
-
-# Create an ArgumentParser object
-def parse_args():
-    """Parse command line arguments."""
-    parser = argparse.ArgumentParser(
-        description="Clean the data based on the provided arguments."
-    )
-    parser.add_argument(
-        "--keep-all",
-        "-k",
-        action="store_true",
-        help="When included, keep all cascades possible. Exclude for full cleaning",
-    )
-    return parser.parse_args()
 
 
 def load_raw_data(dir, matching_string):
@@ -100,9 +85,6 @@ def map_none(val):
 
 
 if __name__ == "__main__":
-    args = parse_args()
-    keep_all = args.keep_all
-
     # Load the raw data
     print("Loading raw data...".upper())
     data = load_raw_data(DATA_DIR, "*.csv")
@@ -117,27 +99,24 @@ if __name__ == "__main__":
             columns_w_none.append(col)
     print(f"\t- Done.")
 
-    if not keep_all:
-        # Ensuring that columns with any 'none' have 'none' strings for all cells
-        print("Checking 'None' values are consistent for all rows...".upper())
-        none_str_indices = []
-        print(f"Num rows in data: {data.shape[0]:,}")
-        for idx, rowdata in data.iterrows():
-            items = [
-                rowdata.user_account_age,
-                rowdata.user_verified,
-                rowdata.user_followers,
-                rowdata.user_followees,
-            ]
-            if idx % 500_000 == 0:
-                print(f"Rows processed: {idx:,}")
-            if any(x == "None" for x in items):
-                if not all(x == "None" for x in items):
-                    none_str_indices.append(idx)
-        print(
-            f"Number of rows where all values DO NOT == 'None': {len(none_str_indices)}"
-        )
-        print(f"\t- Done.")
+    # Ensuring that columns with any 'none' have 'none' strings for all cells
+    print("Checking 'None' values are consistent for all rows...".upper())
+    none_str_indices = []
+    print(f"Num rows in data: {data.shape[0]:,}")
+    for idx, rowdata in data.iterrows():
+        items = [
+            rowdata.user_account_age,
+            rowdata.user_verified,
+            rowdata.user_followers,
+            rowdata.user_followees,
+        ]
+        if idx % 500_000 == 0:
+            print(f"Rows processed: {idx:,}")
+        if any(x == "None" for x in items):
+            if not all(x == "None" for x in items):
+                none_str_indices.append(idx)
+    print(f"Number of rows where all values DO NOT == 'None': {len(none_str_indices)}")
+    print(f"\t- Done.")
 
     # Clean the `veracity` values
     print("Cleaning the `veracity` column...".upper())
@@ -154,27 +133,15 @@ if __name__ == "__main__":
         "user_followers",
         "user_followees",
     ]
-    if keep_all:
-        print("Keeping all cascades possible.".upper())
-        print("Dropping columns with 'none' values.".upper())
+    fname = "clean_raw_data_anon.parquet"
+    # The consistency check above shows that if one of these columns is None, all are None.
+    print("Converting string 'None' values to real Pyhton None values...".upper())
+    for col in columns_w_none:
+        data[col] = data[col].apply(map_none)
+    print(f"\t- Done.")
 
-        fname = "clean_raw_data_anon_ALL.parquet"
-
-        # Here we only check for NaN values in the veracity column. All else should be okay...
-        cascades_w_missing_info = set(data[data.veracity.isna()]["cascade_id"])
-        missing_data_df = data[data.cascade_id.isin(cascades_w_missing_info)].copy()
-
-    else:
-        fname = "clean_raw_data_anon.parquet"
-        # In theory all of these columns below are not important, however, the cell above
-        # shows that if one is None, all are None.
-        print("Converting string 'None' values to real Pyhton None values...".upper())
-        for col in columns_w_none:
-            data[col] = data[col].apply(map_none)
-        print(f"\t- Done.")
-
-        cascades_w_missing_info = set(data[data.isna().any(axis=1)]["cascade_id"])
-        missing_data_df = data[data.cascade_id.isin(cascades_w_missing_info)].copy()
+    cascades_w_missing_info = set(data[data.isna().any(axis=1)]["cascade_id"])
+    missing_data_df = data[data.cascade_id.isin(cascades_w_missing_info)].copy()
 
     print("Calculating stats on cascades with missing data...".upper())
     total_cascades = data["cascade_id"].nunique()
@@ -203,44 +170,31 @@ if __name__ == "__main__":
     print(f"\t- Total retweets remaining: {len(data):,}")
     print("-" * 50)
 
-    if not keep_all:
-        print("Set columns to type numeric...".upper())
-        columns_w_none.remove("user_verified")
-        for col in columns_w_none:
-            print(f"\t-> {col}")
-            data[col] = data[col].map(int)
-        print(f"\t- Done.")
+    print("Set columns to type numeric...".upper())
+    columns_w_none.remove("user_verified")
+    for col in columns_w_none:
+        print(f"\t-> {col}")
+        data[col] = data[col].map(int)
+    print(f"\t- Done.")
 
     print("Convert `was_retweeted` to boolean...".upper())
     data.was_retweeted = data.was_retweeted.map(bool)
     print(f"\t- Done.")
 
-    if not keep_all:
-        print("Dropping cascades with length 1...".upper())
-        num_cascades = data["cascade_id"].nunique()
-        lengths = (
-            data.groupby("cascade_id").size().to_frame("cascade_length").reset_index()
-        )
-        cascades = lengths[lengths.cascade_length > 1].cascade_id.to_list()
-        data = data[data["cascade_id"].isin(cascades)]
-        num_cascades_remaining = data["cascade_id"].nunique()
-        num_cascades_removed = num_cascades - num_cascades_remaining
-        print(f"\t- Total cascades: {num_cascades:,}")
-        print(f"\t- Total cascades removed: {num_cascades_removed:,}")
-        print(f"\t- Total cascades remaining: {num_cascades_remaining:,}")
-        print(
-            f"\t- Percent of cascades removed = {num_cascades_removed / num_cascades:%}"
-        )
-        print(f"\t- Done.")
+    print("Dropping cascades with length 1...".upper())
+    num_cascades = data["cascade_id"].nunique()
+    lengths = data.groupby("cascade_id").size().to_frame("cascade_length").reset_index()
+    cascades = lengths[lengths.cascade_length > 1].cascade_id.to_list()
+    data = data[data["cascade_id"].isin(cascades)]
+    num_cascades_remaining = data["cascade_id"].nunique()
+    num_cascades_removed = num_cascades - num_cascades_remaining
+    print(f"\t- Total cascades: {num_cascades:,}")
+    print(f"\t- Total cascades removed: {num_cascades_removed:,}")
+    print(f"\t- Total cascades remaining: {num_cascades_remaining:,}")
+    print(f"\t- Percent of cascades removed = {num_cascades_removed / num_cascades:%}")
+    print(f"\t- Done.")
 
     print("Saving data...".upper())
-    if keep_all:
-        # Split data into two frames and save each with prefix version
-        for num, half_frame in enumerate(np.array_split(data, 2)):
-            half_frame.to_parquet(
-                os.path.join(OUT_DIR, f"v_{str(num).zfill(2)}_{fname}")
-            )
-    else:
-        data.to_parquet(os.path.join(OUT_DIR, fname))
+    data.to_parquet(os.path.join(OUT_DIR, fname))
     print(f"\t- Done.")
     print("Script complete.")

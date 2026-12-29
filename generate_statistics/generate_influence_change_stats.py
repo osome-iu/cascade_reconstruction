@@ -25,18 +25,19 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 OUTPUT_FILE = os.path.join(OUTPUT_DIR, "influence_change_stats.txt")
 
 # Set paths
-# NOTE: These will need to be updated to the correct paths for replication based on where you save the data.
-cascade_reconstruction_dir = "/data_volume/cascade_reconstruction/"
+from pkg.paths import DATA_ROOT
+
+cascade_reconstruction_dir = str(DATA_ROOT)
 bs_jaccard_file = os.path.join(
     cascade_reconstruction_dir,
     "bluesky/networks_stats/jaccard_coefficients_pdi_vs_naive.parquet",
 )
 mid_jaccard_file = os.path.join(
     cascade_reconstruction_dir,
-    "networks_stats/jaccard_coefficients_pdi_vs_naive.parquet",
+    "midterm/networks_stats/jaccard_coefficients_pdi_vs_naive.parquet",
 )
 mid_data_dir = os.path.join(
-    cascade_reconstruction_dir, "networks_stats/strength_differences/"
+    cascade_reconstruction_dir, "midterm/networks_stats/strength_differences/"
 )
 bs_data_dir = os.path.join(
     cascade_reconstruction_dir, "bluesky/networks_stats/strength_differences/"
@@ -130,24 +131,22 @@ raw_mid_strength_change = (
     .reset_index()
 )
 
-# Calculate the median strength chance for each platform
+# Calculate the median strength change across nodes, at each naive strength
 bs_median_strength_diff = (
-    bs_strength_change_count.groupby("strength_naive")[
+    bs_strength_change.groupby("strength_naive")[
         "mean_strength_diff_recon_minus_naive"
     ]
-    .median()
-    .to_frame("median_strength_diff")
+    .agg(median_strength_diff="median", nodes="size")
     .reset_index()
 )
 
 bs_median_strength_diff = bs_median_strength_diff.sort_values("strength_naive")
 
 mid_median_strength_diff = (
-    mid_strength_change_count.groupby("strength_naive")[
+    mid_strength_change.groupby("strength_naive")[
         "mean_strength_diff_recon_minus_naive"
     ]
-    .median()
-    .to_frame("median_strength_diff")
+    .agg(median_strength_diff="median", nodes="size")
     .reset_index()
 )
 
@@ -178,6 +177,14 @@ with open(OUTPUT_FILE, "w") as f:
     f.write("Proportion of positive strength differences:\n")
     f.write(f"Bluesky: {bs_positive_proportion:.2%}\n")
     f.write(f"Twitter: {mid_positive_proportion:.2%}\n\n")
+
+    f.write("Median average strength change at each naive strength, Bluesky:\n")
+    f.write(bs_median_strength_diff.to_string(index=False))
+    f.write("\n\n")
+
+    f.write("Median average strength change at each naive strength, Twitter:\n")
+    f.write(mid_median_strength_diff.to_string(index=False))
+    f.write("\n\n")
 
     f.write("Mean Jaccard similarity for Bluesky at each k value:\n")
     f.write(bsky_mean_jaccard.to_string(index=False))

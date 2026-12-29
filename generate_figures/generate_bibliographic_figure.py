@@ -19,10 +19,14 @@ import pandas as pd
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+
+from pkg.figures import save_figure, seed_figure_randomness
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 # Change the current working directory to the script's location
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+seed_figure_randomness()
 
 OUTPUT_DIR = "figures"
 
@@ -69,13 +73,15 @@ field_abbreviations = {
     "Biochemistry, Genetics and Molecular Biology": "Biochem., Genet. & Mol. Biol.",
 }
 
-df = pd.read_parquet("../info_diff_review/data/open_alex_clean_records.parquet")
+from pkg.paths import OPEN_ALEX_DIR
+
+df = pd.read_parquet(str(OPEN_ALEX_DIR / "open_alex_clean_records.parquet"))
 
 df["pub_date"] = pd.to_datetime(df["pub_date"])
 
 df = df.sort_values("pub_date")
 
-# Things we don't want!
+# Exclusion criteria
 is_pre_2006 = df.pub_year < 2006
 is_preprint = df.pub_version == "submittedVersion"
 is_not_article = df.pub_type != "article"
@@ -192,5 +198,5 @@ extensions = ["pdf", "png", "svg"]
 # Save the figure in different formats using a loop
 for ext in extensions:
     output_path = os.path.join(OUTPUT_DIR, f"{file_name}.{ext}")
-    fig.savefig(output_path, dpi=800, bbox_inches="tight")
+    save_figure(fig, output_path, dpi=800, bbox_inches="tight")
     print(f"- Created: {output_path}")

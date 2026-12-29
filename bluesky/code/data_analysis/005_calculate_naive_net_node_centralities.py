@@ -28,11 +28,11 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 from igraph import Graph
 
+from pkg.paths import BLUESKY_NETWORKS_DIR, BLUESKY_NETWORKS_STATS_DIR
 
-NAIVE_NET_FILE = (
-    "/data_volume/cascade_reconstruction/bluesky_networks/naive_network.gmlz"
-)
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/bluesky/networks_stats/centralities"
+
+NAIVE_NET_FILE = str(BLUESKY_NETWORKS_DIR / "naive_network.gmlz")
+OUTPUT_DIR = str(BLUESKY_NETWORKS_STATS_DIR / "centralities")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # Load network and calculate centralities

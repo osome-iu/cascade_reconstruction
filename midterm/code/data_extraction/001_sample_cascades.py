@@ -3,7 +3,7 @@ Purpose: Sample cascades from the midterm data.
 
 Notes:
     - We only consider cascades that were originated between 2022-11-02 and 2022-11-08,
-        howevever, to obtain an accurate estimate of the cascade length, we consider
+        however, to obtain an accurate estimate of the cascade length, we consider
         data up to one week later, i.e., 2022-11-15.
 
 Input: None
@@ -29,12 +29,14 @@ from collections import defaultdict
 # Local package
 from midterm.utils import get_files_in_date_range, convert_string_to_datetime
 
+from pkg.paths import MIDTERM_INTERMEDIATE_DIR, NON_PUBLIC_DATA_ROOT
+
 
 # Ensure current directory is the location of this script
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-DATA_DIR = "/data_volume/midterm_data/streaming_data"
-OUTPUT_DIR = "../../data/intermediate_files/"
+DATA_DIR = str(NON_PUBLIC_DATA_ROOT / "raw_twitter_stream")
+OUTPUT_DIR = str(MIDTERM_INTERMEDIATE_DIR)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # Date range for files read

@@ -18,11 +18,17 @@ import pandas as pd
 from collections import Counter
 from igraph import Graph
 
+# Ensures the script runs in the from the current directory
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+from pkg.paths import MIDTERM_DIR, MIDTERM_NETWORKS_DIR
 
 # Constants
 NUM_NET_VERSIONS = 100
-SAMPLED_CASCADES_FILE = "../../data/sampled_cascades_records/cascade_records.parquet"
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/midterm_networks/"
+SAMPLED_CASCADES_FILE = str(
+    MIDTERM_DIR / "sampled_cascades_records" / "cascade_records.parquet"
+)
+OUTPUT_DIR = str(MIDTERM_NETWORKS_DIR)
 
 
 def generate_naive_network(df):

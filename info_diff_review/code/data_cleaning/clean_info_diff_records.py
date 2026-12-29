@@ -49,8 +49,11 @@ from midterm.utils import get_dict_val
 script_directory = os.path.dirname(os.path.abspath(__file__))
 os.chdir(script_directory)
 
-DATA_DIR = "/data_volume/cascade_reconstruction/open_alex/"
-OUTPUT_DIR = "../../data"
+from pkg.paths import OPEN_ALEX_DIR
+
+DATA_DIR = str(OPEN_ALEX_DIR)
+OUTPUT_DIR = str(OPEN_ALEX_DIR)
+RAW_DATA_FILE = "open_alex_raw.jsonl"
 
 DATA_FIELDS = {
     "doi": ["doi"],
@@ -74,11 +77,10 @@ DATA_FIELDS = {
 
 print("Loading records...")
 records = []
-for file in os.listdir(DATA_DIR):
-    fpath = os.path.join(DATA_DIR, file)
-    with open(fpath, "r") as f:
-        for line in f:
-            records.append(json.loads(line))
+# The cleaned output is saved in the same directory, so read only the raw file
+with open(os.path.join(DATA_DIR, RAW_DATA_FILE), "r") as f:
+    for line in f:
+        records.append(json.loads(line))
 print(f"Number of records found: {len(records)}")
 
 print("Cleaning records...")

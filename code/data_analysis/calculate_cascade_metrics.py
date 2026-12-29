@@ -4,6 +4,7 @@ Purpose:
 
 Note:
     - Each metric will be mapped to it's cascade ID and version number.
+    - Cascades with a single version (length = 2) are reported once, at version 1.
 
 Output:
     - Pandas dataframe of cascade metrics. Columns:
@@ -16,7 +17,7 @@ Output:
         - max_breadth (int): the maximum breadth of the cascade. I.e. the maximum
             number of nodes at any depth/distance from the root.
 
-Author: 
+Author:
 - Matthew DeVerna
 """
 
@@ -27,14 +28,21 @@ import pandas as pd
 
 from collections import Counter
 from igraph import Graph
-from pathlib import Path
+
+from pkg.cascade_io import load_manifest, read_edge_list
+from pkg.paths import (
+    VOSOUGHI_CLEANED_DIR,
+    VOSOUGHI_METRICS_DIR,
+    VOSOUGHI_RECON_DIR,
+    version_path,
+)
 
 # Paths
-DATA_DIR = "../../cleaned_data"
-OUTPUT_DIR = "../../output/cascade_metrics"
-CAS_DIR_BASE = "/data_volume/cascade_reconstruction"
+DATA_DIR = VOSOUGHI_CLEANED_DIR
+OUTPUT_DIR = VOSOUGHI_METRICS_DIR
 ALPHA_DIRS = ["alpha_1_1", "alpha_1_5", "alpha_2_0", "alpha_2_5", "alpha_3_0"]
 GAMMA_DIRS = ["gamma_0_25", "gamma_0_5", "gamma_0_75"]
+NUM_VERSIONS = 100
 
 
 def parse_args():
@@ -109,15 +117,38 @@ def create_cascade_to_seconds_map(df):
     return cascade_id_to_seconds
 
 
+def build_cascade_graph(cascade_edges):
+    """
+    Build one cascade graph from its edge rows.
+
+    Parameters
+    ----------
+    - cascade_edges (pandas.DataFrame): the cascade's rows of an edge list, with
+        "source" and "target" columns
+
+    Returns
+    -------
+    - g (igraph.Graph): the directed cascade graph, vertex names are tweet IDs
+    """
+    edge_list = list(zip(cascade_edges.source, cascade_edges.target))
+    all_vertices = set()
+    for source, target in edge_list:
+        all_vertices.add(source)
+        all_vertices.add(target)
+    g = Graph(directed=True)
+    g.add_vertices(list(all_vertices))
+    g.add_edges(edge_list)
+    return g
+
+
 if __name__ == "__main__":
     # Set up paths
     args = parse_args()
     gamma_dirs = [args.gamma] if args.gamma else GAMMA_DIRS
     alpha_dirs = [args.alpha] if args.alpha else ALPHA_DIRS
-    cascade_type = f"pdi_{args.type}"
-    if cascade_type == "pdi_midterm":
+    if args.type == "midterm":
         raise Exception("Not implemented here! handled in a different script!")
-    cascade_dir_base = os.path.join(CAS_DIR_BASE, cascade_type)
+    recon_dir = VOSOUGHI_RECON_DIR
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     # Load data
@@ -139,6 +170,11 @@ if __name__ == "__main__":
 
     del df
 
+    print("Loading the cascade manifest...")
+    manifest = load_manifest(recon_dir)
+    cascade_num_versions = dict(zip(manifest.cascade_id, manifest.num_versions))
+    print(f"\t- Done ({len(cascade_num_versions):,} cascades).")
+
     not_undirected_err_msg = f"Error, Graph was not changed to undirected!"
 
     for gamma_dir in gamma_dirs:
@@ -149,8 +185,6 @@ if __name__ == "__main__":
         print("=" * 50)
         print("=" * 50)
 
-        full_gamma_dir = os.path.join(cascade_dir_base, gamma_dir)
-
         for alpha_dir in alpha_dirs:
             alpha_value = ".".join(alpha_dir.split("_")[1:])
 
@@ -159,29 +193,23 @@ if __name__ == "__main__":
             print("#" * 50)
             print("#" * 50)
 
-            full_alpha_dir = os.path.join(full_gamma_dir, alpha_dir)
-
-            # Handles symbolic link weirdness, if present.
-            full_alpha_dir = Path(full_alpha_dir).resolve()
-
-            all_cascade_ids = [
-                d
-                for d in os.listdir(full_alpha_dir)
-                if os.path.isdir(os.path.join(full_alpha_dir, d))
-            ]
-
             metric_records = []
 
-            for cascade_id in all_cascade_ids:
-                print(f"Generating statistics for cascade ID: {cascade_id}...")
-                num_versions = len(os.listdir(os.path.join(full_alpha_dir, cascade_id)))
-                for version_num in range(1, num_versions + 1):
-                    cascade_path = os.path.join(
-                        full_alpha_dir,
-                        cascade_id,
-                        f"v_{str(version_num).zfill(3)}.gmlz",
+            for version_num in range(1, NUM_VERSIONS + 1):
+                print(f"Generating statistics for version: {version_num}...")
+                edges_df = read_edge_list(
+                    version_path(
+                        recon_dir, float(gamma_value), float(alpha_value), version_num
                     )
-                    g = Graph.Read_GraphMLz(cascade_path)
+                )
+
+                for cascade_id, cascade_edges in edges_df.groupby("cascade_id"):
+                    # Single-version cascades appear in every version file but are
+                    # only reported once, at version 1.
+                    if version_num > cascade_num_versions[cascade_id]:
+                        continue
+
+                    g = build_cascade_graph(cascade_edges)
                     g.to_undirected()  # Changes graph in place
                     assert not g.is_directed(), not_undirected_err_msg
 
@@ -218,7 +246,7 @@ if __name__ == "__main__":
                 f"cascade_metrics_statistics_{gamma_dir}_{alpha_dir}.parquet",
             )
             metric_stats_df.to_parquet(stats_outpath)
-            del metric_stats_df  # This will b > 4 million rows so del for memory.
+            del metric_stats_df  # This will b > 2 million rows so del for memory.
 
     print("#" * 50)
     print("Script complete.")

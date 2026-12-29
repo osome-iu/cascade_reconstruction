@@ -5,10 +5,11 @@ Input: None
     - Reads data files based on hardcoded paths (see constants below).
 
 Output: Pandas dataframe containing the columns listed below.
-    - Filename: `cascades_dataframe.parquet`
+    - Filename: `cascade_records.parquet`
         - Each line represents an individual tweet
     - Columns:
-        - 
+        - cascade_id, tweet_id, is_root, user_id, timestamp, follower_count, text,
+            created_at
 
 Author: Matthew DeVerna
 """
@@ -23,12 +24,14 @@ import pandas as pd
 from midterm.utils import get_files_in_date_range
 from midterm.data_model import Tweet
 
+from pkg.paths import MIDTERM_INTERMEDIATE_DIR, NON_PUBLIC_DATA_ROOT
+
 # Ensure current directory is the location of this script
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-SAMPLED_CASCADES_PATH = "../../data/intermediate_files/sampled_cascades.txt"
-DATA_DIR = "/data_volume/midterm_data/streaming_data"
-OUTPUT_DIR = "../../data/sampled_cascades_records/"
+SAMPLED_CASCADES_PATH = str(MIDTERM_INTERMEDIATE_DIR / "sampled_cascades.txt")
+DATA_DIR = str(NON_PUBLIC_DATA_ROOT / "raw_twitter_stream")
+OUTPUT_DIR = str(NON_PUBLIC_DATA_ROOT / "midterm" / "sampled_cascades_records")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # Date range for files read
@@ -186,8 +189,7 @@ if __name__ == "__main__":
         print("SUMMARY:")
         print(f"\t - New number of records found: {len(records_df):,}\n")
 
-    # We noticed one account with a follower count of -1
-    # We correct negative values here by setting their follower count to 0
+    # Negative follower counts (observed for one account) are set to 0.
     negative_records = records_df[records_df.follower_count < 0]
     num_negative_records = len(negative_records)
     if num_negative_records > 0:

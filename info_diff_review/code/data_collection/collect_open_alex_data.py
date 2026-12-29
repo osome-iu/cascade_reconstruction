@@ -25,7 +25,9 @@ QUERY = (
     '("information diffusion" OR "diffusion of information" OR "information spread" OR "spread of information") '
     'AND ("social media" OR "facebook" OR "twitter" OR "reddit")'
 )
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/open_alex"
+from pkg.paths import OPEN_ALEX_DIR
+
+OUTPUT_DIR = str(OPEN_ALEX_DIR)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 

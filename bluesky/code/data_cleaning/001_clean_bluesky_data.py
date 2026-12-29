@@ -19,13 +19,14 @@ import os
 
 import pandas as pd
 
+from pkg.paths import NON_PUBLIC_DATA_ROOT
 
 # Ensure we are in the scripts directory for relative paths
 script_directory = os.path.dirname(os.path.abspath(__file__))
 os.chdir(script_directory)
 
-DATA_DIR = "/data_volume/cascade_reconstruction/bluesky/firehose_data"
-OUPUT_DIR = "/data_volume/cascade_reconstruction/bluesky/clean_firehose_data"
+DATA_DIR = str(NON_PUBLIC_DATA_ROOT / "raw_bluesky_firehose")
+OUPUT_DIR = str(NON_PUBLIC_DATA_ROOT / "bluesky" / "clean_firehose_data")
 os.makedirs(OUPUT_DIR, exist_ok=True)
 
 COLUMNS2KEEP = [
@@ -43,8 +44,6 @@ COLUMNS2KEEP = [
 
 
 def extract_file_date(path):
-    # Example path:
-    #  -> /data_volume/cascade_reconstruction/bluesky/firehose_data/2024-03-01.json.gz
     return path.split("/")[-1].split(".")[0]
 
 

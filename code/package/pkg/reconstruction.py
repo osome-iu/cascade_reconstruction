@@ -3,12 +3,7 @@ Functions utilize for the reconstruction procedure should be placed here.
 
 Author: Matthew DeVerna
 """
-import random
-
-import powerlaw
-
 import numpy as np
-import pandas as pd
 import scipy.integrate as integrate
 
 
@@ -63,7 +58,7 @@ def get_who_rtd_whom(
     - poten_edge_tstamps (list) : temporally ordered list of timestamps
         corresponding to when the users in `poten_edge_users` interacted
         with this cascade
-    - poten_edge_fcounts (array) : temporally ordered array of mean follower
+    - poten_edge_fcounts (array) : temporally ordered array of follower
         counts corresponding to the users in `poten_edge_users`
     - curr_tstamp (int) : the timestamp of tweet X
     - gamma (float) : weight given to the follower-count probability distribition.
@@ -109,36 +104,3 @@ def get_who_rtd_whom(
     )
 
     return retweeted_uid
-
-
-def simulate_plaw_fits(arr, sample_size, num_sims, xmin):
-    """
-    Fit sampled data from an array to a power-law function many times
-    and estimate the parameter alpha each time.
-
-    Parameters:
-    -----------
-    - arr (array/sequence) : an array of data to be fit to the power-law function
-    - sample_size (int) : the size of the sample to draw from arr
-    - num_sims (int) : the number of simulations to run
-    - xmin (float) : the minimum xvalue for the the scaling relationship
-
-    Return:
-    ----------
-    est_params (pandas.DataFrame) : a dataframe containing the following columns:
-        - run (int) : the run number
-        - xmin (float) : the estimated xmin value
-        - alpha (float) : the estimated alpha value
-    """
-
-    estimated_parameters = []
-
-    for run in range(1, num_sims + 1):
-        sample_seconds = random.choices(arr, k=sample_size)
-
-        fit = powerlaw.Fit(sample_seconds, xmin=xmin)
-
-        estimated_parameters.append((run, fit.power_law.xmin, fit.power_law.alpha))
-
-    est_params_df = pd.DataFrame(estimated_parameters, columns=["run", "xmin", "alpha"])
-    return est_params_df

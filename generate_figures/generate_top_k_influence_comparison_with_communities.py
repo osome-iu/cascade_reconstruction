@@ -19,682 +19,391 @@ import os
 
 import numpy as np
 import pandas as pd
-import seaborn as sns
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 
+from matplotlib.colors import LinearSegmentedColormap, LogNorm
 from matplotlib.gridspec import GridSpec
-from matplotlib.ticker import FuncFormatter
-from matplotlib.patches import Patch
+from scipy.stats import gaussian_kde
 
-mpl.rcParams["font.size"] = 7
-mpl.rcParams["xtick.labelsize"] = 6  # Set x-tick label size
-mpl.rcParams["ytick.labelsize"] = 6  # Set y-tick label size
-twitter_color = "#0f1419"
-bsky_color = "#1185fe"
+from pkg.figures import save_figure, seed_figure_randomness
+from pkg.paths import DATA_ROOT
+
+mpl.rcParams.update(
+    {
+        "font.size": 7,
+        "xtick.labelsize": 6,
+        "ytick.labelsize": 6,
+        "axes.linewidth": 0.6,
+        "xtick.major.width": 0.6,
+        "ytick.major.width": 0.6,
+        "xtick.minor.width": 0.4,
+        "ytick.minor.width": 0.4,
+        "xtick.major.size": 2.5,
+        "ytick.major.size": 2.5,
+        "xtick.minor.size": 1.5,
+        "ytick.minor.size": 1.5,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+    }
+)
 
 # Change the current working directory to the script's location
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
+seed_figure_randomness()
+
 # Define the output directory
 OUTPUT_DIR = "figures"
 
+# PDI parameter setting shown in panels (a-f)
+GAMMA = 0.25
+ALPHA = 3.0
 
-def custom_formatter(x, pos):
+# Width of one density bin, in axis units of the symmetric log scale
+BIN_STEP = 0.07
+
+INK = "#0f1419"
+MUTED = "#6b7280"
+GRID = "#e5e7eb"
+MEDIAN = "#e03131"
+PLATFORMS = {
+    "Bluesky": dict(
+        dir="bluesky",
+        color="#1185fe",
+        cmap=LinearSegmentedColormap.from_list(
+            "b", ["#cfe6ff", "#1185fe", "#062f66"]
+        ),
+    ),
+    "Twitter": dict(
+        dir="midterm",
+        color="#0f1419",
+        cmap=LinearSegmentedColormap.from_list(
+            "t", ["#dcdfe3", "#6b7280", "#0f1419"]
+        ),
+    ),
+}
+
+
+def load(platform_dir):
     """
-    Convert exponent values to whole numbers with commas.
-    :param x: the tick value
-    :param pos: the position of the tick (required by FuncFormatter but not used)
-    :return: formatted tick label as a string
+    Load one platform's data for all panels.
+
+    Returns the node strengths in one reconstructed network, the average strength
+    change per node, its median at each naive strength, the top-k Jaccard
+    similarities, and the community Jaccard similarities.
     """
-    s = f"{x:,.0f}"
-    return s
-
-
-def raincloud_platform(
-    ax,
-    df: pd.DataFrame,
-    x: str,
-    y: str,
-    hue: str,
-    order: list,
-    hue_order: list,
-    palette: dict,
-    violin_width=1,
-    box_width=0.2,
-    jitter=0.1,
-    n_points=8000,
-    seed=0,
-):
-    """
-    Create a raincloud plot on the given axis.
-    """
-    rng = np.random.default_rng(seed)
-
-    y_map = {cat: i for i, cat in enumerate(order)}
-    offsets = np.linspace(-0.18, 0.18, num=len(hue_order))
-
-    for h_i, h in enumerate(hue_order):
-        color = palette[h]
-        off = offsets[h_i]
-
-        for cat in order:
-            vals = df[(df[hue] == h) & (df[y] == cat)][x].dropna().to_numpy()
-            if vals.size == 0:
-                continue
-
-            if vals.size > n_points:
-                vals = rng.choice(vals, size=n_points, replace=False)
-
-            pos = y_map[cat] + off
-
-            # Half violin ("cloud")
-            parts = ax.violinplot(
-                dataset=[vals],
-                positions=[pos],
-                vert=False,
-                widths=violin_width,
-                showmeans=False,
-                showmedians=False,
-                showextrema=False,
-            )
-            body = parts["bodies"][0]
-            body.set_facecolor(color)
-            body.set_edgecolor("none")
-            body.set_alpha(0.35)
-
-            # Clip to top half (y >= pos)
-            verts = body.get_paths()[0].vertices
-            verts[:, 1] = np.maximum(verts[:, 1], pos)
-
-            # Box ("umbrella")
-            ax.boxplot(
-                [vals],
-                positions=[pos],
-                vert=False,
-                widths=box_width,
-                patch_artist=True,
-                showfliers=False,
-                boxprops=dict(facecolor="white", edgecolor=color, linewidth=1.2),
-                medianprops=dict(color=color, linewidth=1.2),
-                whiskerprops=dict(color=color, linewidth=1.0),
-                capprops=dict(color=color, linewidth=1.0),
-            )
-
-            # Rain (jittered points below centerline)
-            y_jit = pos - (np.abs(rng.normal(0, jitter, size=vals.size)) + 0.01)
-            ax.scatter(vals, y_jit, s=4, alpha=0.35, linewidths=0, color=color)
-
-    ax.set_yticks(range(len(order)))
-    ax.set_yticklabels(order)
-    ax.set_xlabel("Jaccard similarity")
-    ax.set_ylabel("")
-    ax.set_xlim(0, 1)
-
-    ax.grid(True, axis="x", alpha=0.35)
-    ax.grid(False, axis="y")
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-
-    handles = [
-        Patch(facecolor=palette[h], edgecolor="none", alpha=0.8, label=h)
-        for h in hue_order
-    ]
-    ax.legend(handles=handles, title="", loc="upper right", fontsize=6)
-
-    return ax
-
-
-# Set paths
-# NOTE: These will need to be updated to the correct paths for replication based on where you save the data.
-cascade_reconstruction_dir = "/data_volume/cascade_reconstruction/"
-bs_jaccard_file = os.path.join(
-    cascade_reconstruction_dir,
-    "bluesky/networks_stats/jaccard_coefficients_pdi_vs_naive.parquet",
-)
-mid_jaccard_file = os.path.join(
-    cascade_reconstruction_dir,
-    "networks_stats/jaccard_coefficients_pdi_vs_naive.parquet",
-)
-mid_data_dir = os.path.join(
-    cascade_reconstruction_dir, "networks_stats/strength_differences/"
-)
-bs_data_dir = os.path.join(
-    cascade_reconstruction_dir, "bluesky/networks_stats/strength_differences/"
-)
-
-# Community comparison data
-bs_community_file = os.path.join(
-    cascade_reconstruction_dir,
-    "bluesky/networks_stats/communities/jaccard_similarities.parquet",
-)
-mid_community_file = os.path.join(
-    cascade_reconstruction_dir,
-    "networks_stats/communities/jaccard_similarities.parquet",
-)
-
-# Load the top influencer comparisons file for each platform and select
-# a specific parameter setting
-bsky_df = pd.read_parquet(bs_jaccard_file)
-bsky_df = bsky_df[
-    (bsky_df.metric == "strength")
-    & (bsky_df.gamma == 0.25)
-    & (bsky_df.alpha == 3.0)
-    & (bsky_df.k < 101)
-]
-
-mid_df = pd.read_parquet(mid_jaccard_file)
-mid_df = mid_df[
-    (mid_df.metric == "strength")
-    & (mid_df.gamma == 0.25)
-    & (mid_df.alpha == 3.0)
-    & (mid_df.k < 101)
-]
-
-# Gather the strength change files
-mid_files = os.listdir(mid_data_dir)
-bs_files = os.listdir(bs_data_dir)
-
-# Remove, select, and load the average change files for each platform at the same parameter setting
-one_mid_file = mid_files.pop(
-    mid_files.index("mean_strength_change_gamma_0.25_alpha_3.0.parquet")
-)
-one_bs_file = bs_files.pop(
-    bs_files.index("mean_strength_change_gamma_0.25_alpha_3.0.parquet")
-)
-mid_strength_change = pd.read_parquet(os.path.join(mid_data_dir, one_mid_file))
-bs_strength_change = pd.read_parquet(os.path.join(bs_data_dir, one_bs_file))
-
-# Load a specific strength change files for each platform
-raw_mid_file = mid_files.pop(
-    mid_files.index("strength_change_gamma_0.25_alpha_3.0.parquet")
-)
-raw_bs_file = bs_files.pop(
-    bs_files.index("strength_change_gamma_0.25_alpha_3.0.parquet")
-)
-raw_mid_strength_change = pd.read_parquet(os.path.join(mid_data_dir, raw_mid_file))
-raw_bs_strength_change = pd.read_parquet(os.path.join(bs_data_dir, raw_bs_file))
-
-# Note that the above files will have 100 comparisons at each alpha and gamma value
-# so we select only the first version as an example.
-raw_bs_strength_change = raw_bs_strength_change[raw_bs_strength_change.net_v == 1][
-    ["user_id", "strength_reconstruct", "strength_naive"]
-]
-
-raw_mid_strength_change = raw_mid_strength_change[raw_mid_strength_change.net_v == 1][
-    ["user_id", "strength_reconstruct", "strength_naive"]
-]
-
-# Count the number of instances of each value
-mid_strength_change_count = (
-    mid_strength_change.groupby(
-        ["strength_naive", "mean_strength_diff_recon_minus_naive"]
-    )["user_id"]
-    .count()
-    .to_frame("count")
-    .reset_index()
-)
-bs_strength_change_count = (
-    bs_strength_change.groupby(
-        ["strength_naive", "mean_strength_diff_recon_minus_naive"]
-    )["user_id"]
-    .count()
-    .to_frame("count")
-    .reset_index()
-)
-
-
-raw_bs_strength_change = (
-    raw_bs_strength_change.groupby(["strength_naive", "strength_reconstruct"])[
-        "user_id"
-    ]
-    .count()
-    .to_frame("count")
-    .reset_index()
-)
-raw_mid_strength_change = (
-    raw_mid_strength_change.groupby(["strength_naive", "strength_reconstruct"])[
-        "user_id"
-    ]
-    .count()
-    .to_frame("count")
-    .reset_index()
-)
-
-# Clip count values for better visualization
-ds = [
-    raw_bs_strength_change,
-    raw_mid_strength_change,
-    mid_strength_change_count,
-    bs_strength_change_count,
-]
-for d in ds:
-    d["count_clipped"] = d["count"].clip(upper=500)
-
-# Calculate the median strength chance for each platform
-bs_median_strength_diff = (
-    bs_strength_change_count.groupby("strength_naive")[
-        "mean_strength_diff_recon_minus_naive"
-    ]
-    .median()
-    .to_frame("median_strength_diff")
-    .reset_index()
-)
-
-bs_median_strength_diff = bs_median_strength_diff.sort_values("strength_naive")
-
-mid_median_strength_diff = (
-    mid_strength_change_count.groupby("strength_naive")[
-        "mean_strength_diff_recon_minus_naive"
-    ]
-    .median()
-    .to_frame("median_strength_diff")
-    .reset_index()
-)
-
-mid_median_strength_diff = mid_median_strength_diff.sort_values("strength_naive")
-
-
-# Load and prepare community data
-def prep_community_df(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.copy()
-    df["comparison"] = np.where(
-        df["net_version"].isna(), "Naive vs Naive", "Naive vs PDI"
+    d = DATA_ROOT / platform_dir / "networks_stats"
+    sd = d / "strength_differences"
+    raw = pd.read_parquet(sd / f"strength_change_gamma_{GAMMA}_alpha_{ALPHA}.parquet")
+    raw = raw[raw.net_v == 1]
+    mean = pd.read_parquet(
+        sd / f"mean_strength_change_gamma_{GAMMA}_alpha_{ALPHA}.parquet"
     )
-    return df
+    med = (
+        mean.groupby("strength_naive")["mean_strength_diff_recon_minus_naive"]
+        .median()
+        .reset_index()
+    )
+    jac = pd.read_parquet(d / "jaccard_coefficients_pdi_vs_naive.parquet")
+    jac = jac[
+        (jac.metric == "strength")
+        & (jac.gamma == GAMMA)
+        & (jac.alpha == ALPHA)
+        & (jac.k < 101)
+    ]
+    com = pd.read_parquet(d / "communities/jaccard_similarities.parquet")
+    com["comparison"] = np.where(com.net_version.isna(), "naive", "pdi")
+    return raw, mean, med, jac, com
 
 
-bsky_community_df = prep_community_df(pd.read_parquet(bs_community_file))
-bsky_community_df["platform"] = "Bluesky"
+DATA = {name: load(p["dir"]) for name, p in PLATFORMS.items()}
 
-mid_community_df = prep_community_df(pd.read_parquet(mid_community_file))
-mid_community_df["platform"] = "Twitter"
 
-community_df = pd.concat([bsky_community_df, mid_community_df], ignore_index=True)
+def t(v):
+    """Symmetric log transform, used for the axes of panels (a, b, d, e)."""
+    v = np.asarray(v, dtype=float)
+    return np.sign(v) * np.log10(1 + np.abs(v))
+
+
+def tick_label(v):
+    """Format a tick value with thousands separators."""
+    if v == 0:
+        return "0"
+    sign = "\u2212" if v < 0 else ""
+    a = abs(v)
+    return f"{sign}{a:,g}"
+
+
+def set_symlog_ticks(ax, axis, majors, lim):
+    """Set limits and ticks, given in data units, on a symmetric log axis."""
+    minors = []
+    top = max(abs(lim[0]), abs(lim[1]))
+    dec = 1
+    while dec <= top:
+        for m in range(2, 10):
+            minors += [m * dec, -m * dec]
+        dec *= 10
+    minors = [m for m in minors + [1, -1] if lim[0] <= m <= lim[1]]
+    a = ax.xaxis if axis == "x" else ax.yaxis
+    a.set_ticks(t(majors))
+    a.set_ticklabels([tick_label(v) for v in majors])
+    if axis == "x":
+        plt.setp(a.get_majorticklabels(), rotation=45, ha="right", rotation_mode="anchor")
+        ax.tick_params(axis="x", which="major", pad=1.5)
+    a.set_ticks(t(minors), minor=True)
+    (ax.set_xlim if axis == "x" else ax.set_ylim)(t(lim[0]), t(lim[1]))
+
+
+def int_edges(vmax, step=BIN_STEP):
+    """Bin edges at half-integers; each bin at least `step` wide on the axis."""
+    edges = [-0.5]
+    while edges[-1] < vmax:
+        nxt = edges[-1] + 1
+        while t(nxt) - t(edges[-1]) < step:
+            nxt += 1
+        edges.append(nxt)
+    return np.array(edges)
+
+
+def cont_edges(lo, hi, step=BIN_STEP):
+    """Evenly spaced bin edges on the axis, covering lo to hi."""
+    a, b = t(lo), t(hi)
+    n = int(np.ceil((b - a) / step))
+    return np.linspace(a, a + n * step, n + 1)
+
+
+def scatter_bins(name):
+    """Bin edges (x, y) for the strength comparison panels (a, d)."""
+    raw = DATA[name][0]
+    vmax = max(raw.strength_naive.max(), raw.strength_reconstruct.max())
+    e = t(int_edges(vmax))
+    return e, e, (-0.5, vmax * 1.3)
+
+
+def change_bins(name):
+    """Bin edges (x, y) and axis limits for the strength change panels (b, e)."""
+    mean = DATA[name][1]
+    y = mean.mean_strength_diff_recon_minus_naive
+    xlim = (-0.5, mean.strength_naive.max() * 1.3)
+    ylim = (y.min() * 1.4, y.max() * 2.5)
+    xe = t(int_edges(mean.strength_naive.max()))
+    return xe, cont_edges(ylim[0], ylim[1]), xlim, ylim
+
+
+def count_nodes(x, y, xe_t, ye_t):
+    """Number of nodes in each density bin."""
+    h, _, _ = np.histogram2d(t(x), t(y), bins=[xe_t, ye_t])
+    return h.T
+
+
+def density(ax, x, y, xe_t, ye_t, cmap, norm):
+    """Draw the number of nodes per bin, leaving empty bins blank."""
+    h = np.ma.masked_equal(count_nodes(x, y, xe_t, ye_t), 0)
+    return ax.pcolormesh(
+        xe_t, ye_t, h, cmap=cmap, norm=norm, linewidth=0, rasterized=True
+    )
+
+
+def panel_scatter(ax, name, norm):
+    """Panels (a, d): reconstructed vs. naive strength in one reconstruction."""
+    raw = DATA[name][0]
+    e, _, lim = scatter_bins(name)
+    ylim = lim
+    ax.plot(t(lim), t(lim), color=INK, lw=0.6, ls=(0, (4, 2)), zorder=4)
+    density(
+        ax,
+        raw.strength_naive,
+        raw.strength_reconstruct,
+        e,
+        e,
+        PLATFORMS[name]["cmap"],
+        norm,
+    )
+    majors = [0, 1, 10, 100, 1000, 10000]
+    set_symlog_ticks(ax, "x", [m for m in majors if m <= lim[1]], lim)
+    set_symlog_ticks(ax, "y", [m for m in majors if m <= ylim[1]], ylim)
+
+
+def panel_change(ax, name, norm):
+    """Panels (b, e): average strength change vs. naive strength, with medians."""
+    _, mean, med, _, _ = DATA[name]
+    y = mean.mean_strength_diff_recon_minus_naive
+    xe, ye, xlim, ylim = change_bins(name)
+    ax.axhline(0, color=INK, lw=0.6, ls=(0, (4, 2)), zorder=4)
+    density(
+        ax,
+        mean.strength_naive,
+        y,
+        xe,
+        ye,
+        PLATFORMS[name]["cmap"],
+        norm,
+    )
+    ax.plot(
+        t(med.strength_naive),
+        t(med.mean_strength_diff_recon_minus_naive),
+        ls="none",
+        marker="o",
+        ms=1.9,
+        mfc=MEDIAN,
+        mec="white",
+        mew=0.25,
+        zorder=5,
+    )
+    xm = [m for m in [0, 1, 10, 100, 1000, 10000] if m <= xlim[1]]
+    ym = [m for m in [-10000, -1000, -100, -10, 0, 10, 100, 1000] if ylim[0] <= m <= ylim[1]]
+    set_symlog_ticks(ax, "x", xm, xlim)
+    set_symlog_ticks(ax, "y", ym, ylim)
+
+
+def panel_topk(ax, name):
+    """Panels (c, f): median and range of the top-k Jaccard similarity."""
+    jac = DATA[name][3]
+    g = jac.groupby("k").jaccard_sim.agg(["min", "median", "max"]).reset_index()
+    c = PLATFORMS[name]["color"]
+    ax.set_xscale("log")
+    for v in [0.2, 0.4, 0.6, 0.8, 1.0]:
+        ax.axhline(v, color=GRID, lw=0.5, zorder=0)
+    ax.plot(g.k, g["median"], color=c, lw=0.7, alpha=0.45, zorder=2)
+    ax.vlines(g.k, g["min"], g["max"], color=c, lw=1.0, zorder=3)
+    ax.plot(g.k, g["median"], ls="none", marker="o", ms=3, mfc=c, mec="white", mew=0.5, zorder=4)
+    ax.set_ylim(0, 1.04)
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.set_xlim(0.8, 125)
+    ax.set_xticks([1, 5, 10, 25, 50, 100])
+    ax.set_xticklabels(["1", "5", "10", "25", "50", "100"])
+    ax.set_xticks([2, 3, 4, 15, 20, 75], minor=True)
+    ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+
+
+def panel_communities(ax, n_points=5000, seed=0):
+    """Panel (g): raincloud distributions of the community Jaccard similarity."""
+    rng = np.random.default_rng(seed)
+    rows = [("pdi", "Bluesky"), ("pdi", "Twitter"), ("naive", "Bluesky"), ("naive", "Twitter")]
+    ypos = [3.5, 2.5, 1.0, 0.0]
+    grid = np.linspace(0, 1, 600)
+    for (comp, name), y0 in zip(rows, ypos):
+        com = DATA[name][4]
+        vals = com[com.comparison == comp].jaccard_sim.dropna().to_numpy()
+        c = PLATFORMS[name]["color"]
+        # cloud
+        dens = gaussian_kde(vals)(grid)
+        dens = dens / dens.max() * 0.43
+        keep = dens > 0.002
+        ax.fill_between(grid[keep], y0 + 0.14, y0 + 0.14 + dens[keep], color=c, alpha=0.3, lw=0)
+        ax.plot(grid[keep], y0 + 0.14 + dens[keep], color=c, lw=0.6)
+        # box
+        q1, q2, q3 = np.percentile(vals, [25, 50, 75])
+        iqr = q3 - q1
+        lo = vals[vals >= q1 - 1.5 * iqr].min()
+        hi = vals[vals <= q3 + 1.5 * iqr].max()
+        ax.plot([lo, hi], [y0, y0], color=c, lw=0.9, solid_capstyle="butt")
+        for w in (lo, hi):
+            ax.plot([w, w], [y0 - 0.05, y0 + 0.05], color=c, lw=0.9, solid_capstyle="butt")
+        ax.add_patch(
+            plt.Rectangle((q1, y0 - 0.10), q3 - q1, 0.20, fc="white", ec=c, lw=0.9, zorder=3)
+        )
+        ax.plot([q2, q2], [y0 - 0.10, y0 + 0.10], color=c, lw=1.4, zorder=4)
+        # rain
+        pts = (
+            vals
+            if vals.size <= n_points
+            else rng.choice(vals, n_points, replace=False)
+        )
+        ax.scatter(
+            pts,
+            y0 - 0.15 - np.abs(rng.normal(0, 0.055, pts.size)),
+            s=1.2,
+            color=c,
+            alpha=0.25,
+            lw=0,
+            rasterized=True,
+        )
+    for v in [0.2, 0.4, 0.6, 0.8]:
+        ax.axvline(v, color=GRID, lw=0.5, zorder=0)
+    ax.axhline(1.95, color=GRID, lw=0.5, zorder=0)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(-0.45, 4.45)
+    ax.set_xticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.set_yticks(ypos)
+    ax.set_yticklabels([r[1] for r in rows])
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_xlabel("Jaccard similarity")
+    kw = dict(fontsize=6.5, color=INK, fontweight="bold")
+    ax.text(0.015, 4.42, "Naive vs. PDI", ha="left", va="top", **kw)
+    ax.text(0.015, 1.87, "Naive vs. Naive", ha="left", va="top", **kw)
+
+
+def norm_for(name):
+    """Colour scale shared by a platform's two density panels."""
+    raw, mean = DATA[name][0], DATA[name][1]
+    xe, ye, _ = scatter_bins(name)
+    top_scatter = count_nodes(raw.strength_naive, raw.strength_reconstruct, xe, ye).max()
+    xe, ye, _, _ = change_bins(name)
+    top_change = count_nodes(
+        mean.strength_naive, mean.mean_strength_diff_recon_minus_naive, xe, ye
+    ).max()
+    return LogNorm(vmin=1, vmax=max(top_scatter, top_change))
+
+
+def colorbar(fig, cax, name, norm):
+    """Colour key for the number of nodes per bin."""
+    sm = mpl.cm.ScalarMappable(norm=norm, cmap=PLATFORMS[name]["cmap"])
+    cb = fig.colorbar(sm, cax=cax, orientation="horizontal")
+    cb.outline.set_visible(False)
+    cax.xaxis.set_ticks_position("top")
+    ticks = [v for v in [1, 100, 10000] if v <= norm.vmax]
+    cb.set_ticks(ticks)
+    cb.set_ticklabels([tick_label(v) for v in ticks])
+    cb.ax.minorticks_off()
+    cax.tick_params(length=1.5, pad=1, labelsize=5.5)
+    return cb
+
+
+def letter(ax, s, dx=-0.3, dy=1.06):
+    """Panel letter, above the top-left corner of the axes."""
+    ax.text(dx, dy, s, transform=ax.transAxes, fontsize=7, fontweight="bold", va="bottom", ha="left")
 
 
 ############################################
 ####### BEGIN PLOTTING FIGURE #######
 ############################################
 
+names = ["Bluesky", "Twitter"]
+norms = {n: norm_for(n) for n in names}
 
-# Create a figure
-fig = plt.figure(figsize=(3.5, 6.5))  # PNAS single column, 2/3 page height
-
-# Define the grid layout
-gs = GridSpec(nrows=4, ncols=2, figure=fig)
-
-# Create subplots
-ax1 = fig.add_subplot(gs[0, 0])  # Bluesky scatter (top-left)
-ax2 = fig.add_subplot(gs[1, 0])  # Bluesky avg change (middle-left)
-ax3 = fig.add_subplot(gs[2, 0])  # Bluesky top k% (bottom-left)
-ax4 = fig.add_subplot(gs[0, 1])  # Twitter scatter (top-right)
-ax5 = fig.add_subplot(gs[1, 1])  # Twitter avg change (middle-right)
-ax6 = fig.add_subplot(gs[2, 1])  # Twitter top k% (bottom-right)
-ax7 = fig.add_subplot(gs[3, :])  # Community comparison (spanning both columns)
-
-
-############################################
-####### REGULAR SCATTER PLOT (bsky) #######
-############################################
-
-
-bsky_scatter = sns.scatterplot(
-    data=raw_bs_strength_change,
-    x="strength_naive",
-    y="strength_reconstruct",
-    color="none",
-    alpha=0.7,
-    edgecolor=bsky_color,
-    linewidth=1,
-    size="count_clipped",
-    sizes=(3, 150),
-    ax=ax1,
-    legend=False,
+fig = plt.figure(figsize=(3.76, 7.43))
+gs = GridSpec(
+    4, 2, figure=fig, height_ratios=[1, 1, 1, 1.1],
+    left=0.16, right=0.97, top=0.905, bottom=0.055, wspace=0.48, hspace=0.62,
 )
-
-max_value = max(
-    raw_bs_strength_change["strength_naive"].max(),
-    raw_bs_strength_change["strength_reconstruct"].max(),
-)
-ax1.plot(
-    [-1] + list(range(int(max_value))),
-    [-1] + list(range(int(max_value))),
-    color="k",
-    linestyle="dashed",
-    alpha=0.5,
-    zorder=0,
-)
-
-ax1.set_yscale("symlog")
-ax1.set_xscale("symlog")
-
-tick_positions = [-1, 0, 1, 10, 100]
-ax1.set_yticks(tick_positions, tick_positions)
-ax1.set_xticks(tick_positions, tick_positions, rotation=45)
-
-ax1.yaxis.set_major_formatter(FuncFormatter(custom_formatter))
-ax1.xaxis.set_major_formatter(FuncFormatter(custom_formatter))
-
-ax1.set_ylim(-1, 500)
-ax1.set_xlim(-1, 500)
-
-ax1.set_ylabel("reconstructed strength")
-ax1.set_xlabel("naive strength")
-
-
-twitter_scatter = sns.scatterplot(
-    data=raw_mid_strength_change,
-    x="strength_naive",
-    y="strength_reconstruct",
-    color="none",
-    alpha=0.7,
-    edgecolor=twitter_color,
-    linewidth=1,
-    size="count_clipped",
-    sizes=(3, 150),
-    ax=ax4,
-    legend=False,
-)
-
-max_value = max(
-    raw_mid_strength_change["strength_naive"].max(),
-    raw_mid_strength_change["strength_reconstruct"].max(),
-)
-ax4.plot(
-    [-1] + list(range(int(max_value))),
-    [-1] + list(range(int(max_value))),
-    color="k",
-    linestyle="dashed",
-    alpha=0.5,
-    zorder=0,
-)
-
-ax4.set_yscale("symlog")
-ax4.set_xscale("symlog")
-
-tick_positions = [-1, 0, 1, 10, 100, 1000, 10000]
-ax4.set_yticks(tick_positions, tick_positions)
-ax4.set_xticks(tick_positions, tick_positions, rotation=45)
-
-ax4.yaxis.set_major_formatter(FuncFormatter(custom_formatter))
-ax4.xaxis.set_major_formatter(FuncFormatter(custom_formatter))
-
-ax4.set_ylim(-1, 10000)
-ax4.set_xlim(-1, 10000)
-
-ax4.set_ylabel("reconstructed strength")
-ax4.set_xlabel("naive strength")
-
-#########################
-###### STRIP PLOT ######
-#########################
-
-sns.stripplot(
-    data=bsky_df,
-    x="k",
-    y="jaccard_sim",
-    orient="verticle",
-    s=2,
-    color=bsky_color,
-    marker="x",
-    alpha=0.75,
-    jitter=0.25,
-    ax=ax3,
-    linewidth=0.5,
-)
-
-
-sns.stripplot(
-    data=mid_df,
-    x="k",
-    y="jaccard_sim",
-    orient="verticle",
-    s=3,
-    color=twitter_color,
-    marker="x",
-    alpha=0.75,
-    jitter=0.25,
-    linewidth=0.5,
-    ax=ax6,
-)
-
-ax3.set_ylabel("similarity\n(reconstructed vs. naive)")
-ax6.set_ylabel("similarity\n(reconstructed vs. naive)")
-
-ax3.set_xlabel(r"top $k$% influentials")
-ax6.set_xlabel(r"top $k$% influentials")
-
-# Rotate x-axis labels
-ax3.tick_params(axis="x", rotation=90)
-ax6.tick_params(axis="x", rotation=90)
-
-ax3.grid(axis="y")
-ax6.grid(axis="y")
-
-ax1.spines["top"].set_visible(False)
-ax1.spines["right"].set_visible(False)
-
-ax2.spines["top"].set_visible(False)
-ax2.spines["right"].set_visible(False)
-
-ax3.spines["top"].set_visible(False)
-ax3.spines["right"].set_visible(False)
-
-ax4.spines["top"].set_visible(False)
-ax4.spines["right"].set_visible(False)
-
-ax5.spines["top"].set_visible(False)
-ax5.spines["right"].set_visible(False)
-
-ax6.spines["top"].set_visible(False)
-ax6.spines["right"].set_visible(False)
-
-
-##################################
-###### SCATTER PLOT BLUESKY ######
-##################################
-
-
-bskyfig = sns.scatterplot(
-    data=bs_strength_change_count,
-    x="strength_naive",
-    y="mean_strength_diff_recon_minus_naive",
-    size="count_clipped",
-    sizes=(3, 150),
-    alpha=0.5,
-    color="none",
-    edgecolor=bsky_color,
-    ax=ax2,
-    linewidth=1,
-    legend=False,
-    zorder=3,
-)
-
-# Median change
-ax2.scatter(
-    bs_median_strength_diff["strength_naive"],
-    bs_median_strength_diff["median_strength_diff"],
-    color="red",
-    marker="x",
-    zorder=5,
-    s=5,
-)
-
-
-ax2.hlines(
-    y=0,
-    xmin=0,
-    xmax=bs_strength_change["strength_naive"].max(),
-    linestyle="dashed",
-    color="k",
-    alpha=0.5,
-    zorder=0,
-)
-
-ax2.set_xscale("symlog")
-ax2.set_yscale("symlog")
-
-ax2.set_xlim(-1, 500)
-
-tick_positions = [-1, 0, 1, 10, 100]
-ax2.set_xticks(tick_positions, tick_positions, rotation=45)
-
-ax2.yaxis.set_major_formatter(FuncFormatter(custom_formatter))
-ax2.xaxis.set_major_formatter(FuncFormatter(custom_formatter))
-
-
-ax2.set_ylabel("avg. strength change")
-ax2.set_xlabel("naive strength")
-
-
-##################################
-###### SCATTER PLOT TWITTER ######
-##################################
-
-
-twitfig = sns.scatterplot(
-    data=mid_strength_change_count,
-    x="strength_naive",
-    y="mean_strength_diff_recon_minus_naive",
-    size="count_clipped",
-    sizes=(3, 150),
-    alpha=0.5,
-    color="none",
-    edgecolor=twitter_color,
-    ax=ax5,
-    linewidth=1,
-    zorder=3,
-)
-
-ax5.scatter(
-    mid_median_strength_diff["strength_naive"],
-    mid_median_strength_diff["median_strength_diff"],
-    color="red",
-    marker="x",
-    zorder=5,
-    s=5,
-)
-
-
-ax5.hlines(
-    y=0,
-    xmin=0,
-    xmax=mid_strength_change["strength_naive"].max(),
-    linestyle="dashed",
-    color="k",
-    alpha=0.5,
-    zorder=0,
-)
-
-
-ax5.set_xscale("symlog")
-ax5.set_yscale("symlog")
-
-tick_positions = [-1, 0, 1, 10, 100, 1000, 10000]
-ax5.set_xticks(tick_positions, tick_positions, rotation=45)
-
-ax5.yaxis.set_major_formatter(FuncFormatter(custom_formatter))
-ax5.xaxis.set_major_formatter(FuncFormatter(custom_formatter))
-
-
-ax5.set_ylabel(
-    "avg. strength change",
-)
-ax5.set_xlabel("naive strength")
-
-
-##################################
-###### RAINCLOUD PLOT (g) ######
-##################################
-
-platform_palette = {
-    "Bluesky": bsky_color,
-    "Twitter": twitter_color,
-}
-
-community_order = ["Naive vs Naive", "Naive vs PDI"]
-hue_order = ["Bluesky", "Twitter"]
-
-raincloud_platform(
-    ax=ax7,
-    df=community_df,
-    x="jaccard_sim",
-    y="comparison",
-    hue="platform",
-    order=community_order,
-    hue_order=hue_order,
-    palette=platform_palette,
-)
-
-
-##################################
-###### PANEL LABELS ######
-##################################
-
-ax1.annotate("(a)", xy=(-0.25, 1.1), xycoords=ax1.transAxes, fontsize=7)
-ax2.annotate("(b)", xy=(-0.25, 1.1), xycoords=ax2.transAxes, fontsize=7)
-ax3.annotate("(c)", xy=(-0.25, 1.1), xycoords=ax3.transAxes, fontsize=7)
-ax4.annotate("(d)", xy=(-0.25, 1.1), xycoords=ax4.transAxes, fontsize=7)
-ax5.annotate("(e)", xy=(-0.25, 1.1), xycoords=ax5.transAxes, fontsize=7)
-ax6.annotate("(f)", xy=(-0.25, 1.1), xycoords=ax6.transAxes, fontsize=7)
-ax7.annotate("(g)", xy=(-0.12, 1.00), xycoords=ax7.transAxes, fontsize=7)
-
-
-# Create a temporary scatter plot with legend to extract handles
-temp_scatter = sns.scatterplot(
-    data=raw_mid_strength_change,
-    x="strength_naive",
-    y="strength_reconstruct",
-    size="count_clipped",
-    sizes=(3, 150),
-    alpha=0,
-    ax=ax5,
-    legend="full",
-)
-
-# Get legend handles from the temporary scatter plot
-sizes_legend = [100, 300, 500]
-handles, labels = temp_scatter.get_legend_handles_labels()
-selected_handles = []
-selected_labels = []
-
-# Remove the temporary legend
-if ax5.get_legend() is not None:
-    ax5.get_legend().remove()
-
-all_sizes = [float(val) for val in labels]
-
-# Only keep unique values that match our desired sizes
-seen_sizes = set()
-for size, handle, label in zip(all_sizes, handles, labels):
-    for target_size in sizes_legend:
-        if np.isclose(float(label), target_size) and target_size not in seen_sizes:
-            handle.set_alpha(1)
-            selected_handles.append(handle)
-            selected_labels.append(label)
-            seen_sizes.add(target_size)
-            break
-
-# Add the legend centered at the top of the figure, above subplots (a) and (d)
-if selected_labels:
-    selected_labels[-1] = r"$\geq$" + f"{selected_labels[-1]}"
-    legend = fig.legend(
-        selected_handles,
-        selected_labels,
-        ncols=3,
-        title="number of nodes",
-        loc="center",
-        fontsize=6,
-        title_fontsize=6,
-        bbox_to_anchor=(0.5, 0.93),
-        frameon=False,
-    )
-
-    # Adjust the title's vertical alignment manually using padding
-    legend.get_title().set_position((0, 5))
-
-plt.subplots_adjust(wspace=0.6, hspace=0.7)
+for j, n in enumerate(names):
+    a, b, c = (fig.add_subplot(gs[i, j]) for i in range(3))
+    panel_scatter(a, n, norms[n])
+    panel_change(b, n, norms[n])
+    panel_topk(c, n)
+    a.set_xlabel("naive strength")
+    b.set_xlabel("naive strength")
+    c.set_xlabel(r"top $k$% influentials")
+    a.xaxis.set_label_coords(0.5, -0.31)
+    b.xaxis.set_label_coords(0.5, -0.31)
+    if j == 0:
+        a.set_ylabel("reconstructed strength")
+        b.set_ylabel("avg. strength change")
+        c.set_ylabel("similarity\n(reconstructed vs. naive)", fontsize=6.2)
+    for ax, s in zip((a, b, c), ("abc" if j == 0 else "def")):
+        letter(ax, f"({s})")
+    fig.canvas.draw()
+    p = a.get_position()
+    cax = fig.add_axes([p.x0 + 0.33 * p.width, p.y1 + 0.028, 0.62 * p.width, 0.007])
+    colorbar(fig, cax, n, norms[n])
+    fig.text(p.x0 + 0.29 * p.width, p.y1 + 0.0315, "nodes", ha="right", va="center", fontsize=5.5, color=MUTED)
+    fig.text(p.x0 + p.width / 2, p.y1 + 0.062, n, ha="center", va="bottom", fontsize=8, fontweight="bold")
+g = fig.add_subplot(gs[3, :])
+panel_communities(g)
+letter(g, "(g)", dx=-0.135, dy=1.0)
 
 # Define the file name and extensions
 file_name = "top_k_influence_comparison_with_communities"
@@ -704,5 +413,5 @@ extensions = ["pdf", "png", "svg"]
 print(f"Saving figures to {OUTPUT_DIR}/")
 for ext in extensions:
     output_path = os.path.join(OUTPUT_DIR, f"{file_name}.{ext}")
-    fig.savefig(output_path, dpi=800, bbox_inches="tight")
+    save_figure(fig, output_path, dpi=800)
     print(f"\t- {output_path} created")

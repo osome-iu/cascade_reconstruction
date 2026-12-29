@@ -39,15 +39,15 @@ import clusim.sim as sim
 # Ensure we are in the correct directory
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
+from pkg.paths import BLUESKY_NETWORKS_DIR, BLUESKY_NETWORKS_STATS_DIR
+
 # Set input directories
-NETWORKS_DIR = "/data_volume/cascade_reconstruction/bluesky_networks"
+NETWORKS_DIR = str(BLUESKY_NETWORKS_DIR)
 GAMMA_DIRS = ["gamma_0_5", "gamma_0_25", "gamma_0_75"]
 ALPHA_DIRS = ["alpha_1_1", "alpha_2_0", "alpha_3_0"]
 
 # Set up output directory
-COMMUNITIES_DIR = (
-    "/data_volume/cascade_reconstruction/bluesky/networks_stats/communities"
-)
+COMMUNITIES_DIR = str(BLUESKY_NETWORKS_STATS_DIR / "communities")
 os.makedirs(COMMUNITIES_DIR, exist_ok=True)
 
 # Analysis info
@@ -103,7 +103,7 @@ def get_file_path_info(networks_dir, gamma_dirs, alpha_dirs):
     if not os.path.exists(naive_network_fp):
         raise Exception("`naive_network_fp` path does not exist!")
 
-    # We will need gamma/alpha later, but include "naive" here for this separate case
+    # The naive network has no gamma/alpha, so its entry carries None.
     file_paths = [
         {
             "net_version": None,

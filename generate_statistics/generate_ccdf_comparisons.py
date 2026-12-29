@@ -7,6 +7,8 @@ Inputs:
 
 Outputs:
     - .txt file with the CCDF comparisons and significance statistics.
+    - latex/ .txt files (one per metric) with the same comparisons as LaTeX tabulars,
+        for \\input{}.
 
 Author:
     Matthew DeVerna
@@ -25,12 +27,73 @@ from statsmodels.stats.multitest import multipletests
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 
-CAS_METS_DIR = "../output/cascade_metrics"
+from pkg.paths import VOSOUGHI_METRICS_DIR
+
+CAS_METS_DIR = str(VOSOUGHI_METRICS_DIR)
 ALPHA_DIRS = ["alpha_1_1", "alpha_1_5", "alpha_2_0", "alpha_2_5", "alpha_3_0"]
 GAMMA_DIRS = ["gamma_0_25", "gamma_0_5", "gamma_0_75"]
 OUTPUT_DIR = "statistics"
-os.makedirs(OUTPUT_DIR, exist_ok=True)
+LATEX_DIR = os.path.join(OUTPUT_DIR, "latex")
+os.makedirs(LATEX_DIR, exist_ok=True)
 OUTPUT_FN = "ccdf_comparisons.txt"
+LATEX_FNS = {
+    "depth": "ccdf_comparisons_depth.txt",
+    "max. breadth": "ccdf_comparisons_max_breadth.txt",
+    "str. vir.": "ccdf_comparisons_structural_virality.txt",
+}
+
+
+def latex_param(value):
+    """
+    Format a gamma or alpha value for the LaTeX tables ("TID" for the TID rows).
+    """
+    return "TID" if value == "tid" else f"{value:.2f}"
+
+
+def write_latex_table(metric_df, path):
+    """
+    Write one metric's comparisons as a LaTeX tabular.
+
+    Parameters:
+    -----------
+    - metric_df (pandas.DataFrame) : the comparisons for one metric, in table order
+    - path (str) : output filepath
+
+    Returns:
+    ----------
+    - None
+    """
+    lines = [
+        "\\begin{tabular}{ccccccccc}",
+        "\\toprule",
+        "\\# & $\\gamma_1$ & $\\alpha_1$ & $\\gamma_2$ & $\\alpha_2$ & statistic & $P$ & "
+        "$P$ adj.$^\\dagger$ & Sig. \\\\",
+        "\\midrule",
+    ]
+    for row in metric_df.itertuples():
+        cells = [
+            str(row._1),
+            latex_param(row.gamma1),
+            latex_param(row.alpha1),
+            latex_param(row.gamma2),
+            latex_param(row.alpha2),
+            f"{row.statistic:.2f}",
+            f"{row.p_value:.2f}",
+            f"{row.p_value_adj:.2f}",
+            row.sig,
+        ]
+        lines.append(" & ".join(cells) + " \\\\")
+    lines += [
+        "\\midrule",
+        "\\multicolumn{8}{l}{Significance codes: *** $P< 0.001$, ** $P< 0.01$, "
+        "* $P< 0.05$} \\\\",
+        "\\multicolumn{8}{l}{$\\dagger$ Using Bonferroni's method with "
+        f"{len(metric_df)} comparisons}} \\\\",
+        "\\bottomrule",
+        "\\end{tabular}",
+    ]
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
 
 
 def significance_marker(p):
@@ -126,7 +189,7 @@ for metric in metrics:
         # Store the results
         results.append([gamma1, alpha1, gamma2, alpha2, metric, statistic, p_value])
 
-# Convert to a distributionsFrame
+# Convert to a DataFrame
 results_df = pd.DataFrame(
     results,
     columns=["gamma1", "alpha1", "gamma2", "alpha2", "metric", "statistic", "p_value"],
@@ -196,3 +259,5 @@ with open(output_path, "w") as f:
         f.write(f"Metric: {met}\n")
         f.write(selected_df.round(2).to_string(index=False))
         f.write("\n\n")  # Add some space between tables
+
+        write_latex_table(selected_df, os.path.join(LATEX_DIR, LATEX_FNS[met]))

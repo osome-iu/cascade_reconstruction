@@ -28,11 +28,11 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 from igraph import Graph
 
+from pkg.paths import MIDTERM_NETWORKS_DIR, MIDTERM_NETWORKS_STATS_DIR
 
-NAIVE_NET_FILE = (
-    "/data_volume/cascade_reconstruction/midterm_networks/naive_network.gmlz"
-)
-OUTPUT_DIR = "/data_volume/cascade_reconstruction/networks_stats/centralities"
+
+NAIVE_NET_FILE = str(MIDTERM_NETWORKS_DIR / "naive_network.gmlz")
+OUTPUT_DIR = str(MIDTERM_NETWORKS_STATS_DIR / "centralities")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # Load network and calculate centralities
@@ -46,9 +46,8 @@ strength = graph.strength(mode="out", weights=weights)
 # k-core
 coreness = graph.coreness(mode="out")
 
-# NOTE:
-#       I comment this out because it takes forever.
-#       Can include later, if we want.
+# NOTE: Betweenness is omitted because it is computationally prohibitive on these
+# networks.
 # Betweenness
 # distances = [1 / w for w in weights]
 # betweenness = graph.betweenness(weights=distances)
